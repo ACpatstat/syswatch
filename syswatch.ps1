@@ -96,6 +96,13 @@
     Port of the local live web dashboard opened with the W key.
     Default: 8750 (http://127.0.0.1:8750/).
 
+.PARAMETER DebugMode
+    Start with Debug Mode ON. Debug Mode prints internal [DBG] lines in
+    the terminal: poll timing, file events hidden by the noise filter or
+    debounce, events hidden by the keyword filter, webhook results and
+    caught errors. Press D to switch it on or off while running.
+    Debug lines are always saved to <LogDir>\syswatch-debug-YYYY-MM-DD.log.
+
 .EXAMPLE
     .\syswatch.ps1
     .\syswatch.ps1 -Path C:\Users\donta\Documents -IncludeAll
@@ -103,6 +110,7 @@
     .\syswatch.ps1 -ExportOnExit
     .\syswatch.ps1 -EmitTestAlert
     .\syswatch.ps1 -RetentionDays 30 -DisableWebhook
+    .\syswatch.ps1 -DebugMode
 #>
 [CmdletBinding()]
 param(
@@ -122,7 +130,8 @@ param(
     [string]$WebhookUrl = 'http://127.0.0.1:8742/api/alert',
     [switch]$DisableWebhook,
     [ValidateRange(1, 65535)]
-    [int]$DashboardPort = 8750
+    [int]$DashboardPort = 8750,
+    [switch]$DebugMode
 )
 
 # =====================================================================
@@ -288,6 +297,7 @@ function Write-Event {
             Register-CriticalAlert $Tag $Action $Detail $Time
         } catch {
             # An alert problem must never stop the monitor.
+            Add-RecentError 'ALERT' $_.Exception.Message
         }
     }
 
@@ -317,11 +327,19 @@ function Write-Event {
             # If the log cannot be written, stop logging instead of crashing.
             $script:Logging = $false
             Write-Host "Logging failed: $($_.Exception.Message)" -ForegroundColor Red
+            Add-RecentError 'LOG' $_.Exception.Message
         }
     }
 
     if (-not (Test-CategoryEnabled $Tag)) { return }
-    if (-not (Test-KeywordMatch $Tag $Action $Detail)) { return }
+    if (-not (Test-KeywordMatch $Tag $Action $Detail)) {
+        # Debug: note events hidden from the screen by the / keyword filter.
+        $script:HiddenKeyword++
+        if ($script:DebugMode) {
+            Write-DebugEntry -Component 'FILTER' -Message ('Hidden by keyword "' + $script:Keyword + '": [' + $Tag + '] ' + $Action + ' ' + (Limit-Text $Detail 90))
+        }
+        return
+    }
 
     if ($script:Paused) {
         # Keep at most 2000 paused lines so memory does not grow forever.
@@ -361,6 +379,7 @@ function Show-Header {
     if ($script:Keyword) { $kwText = '"' + $script:Keyword + '"' } else { $kwText = 'none' }
     if ($script:Logging) { $logText = 'ON' } else { $logText = 'OFF' }
     if ($script:Paused)  { $feedText = 'PAUSED' } else { $feedText = 'LIVE' }
+    if ($script:DebugMode) { $dbgText = 'ON' } else { $dbgText = 'OFF' }
 
     $streams = ''
     $i = 1
@@ -384,9 +403,9 @@ function Show-Header {
     Write-Host ('Streams  : ' + $streams.TrimEnd()).PadRight($inner - 1) -NoNewline -ForegroundColor Gray
     Write-Host '|' -ForegroundColor DarkCyan
 
-    $status = 'Noise: ' + $noiseText + '  Keyword: ' + $kwText + '  Log: ' + $logText +
-              '  Events: ' + $script:TotalEvents + '  Alerts: ' + $script:Alerts.Count +
-              '  Feed: ' + $feedText + '  Poll: ' + $PollMs + 'ms'
+    $status = 'Noise:' + $noiseText + ' Keyword:' + $kwText + ' Log:' + $logText +
+              ' Events:' + $script:TotalEvents + ' Alerts:' + $script:Alerts.Count +
+              ' Feed:' + $feedText + ' DBG:' + $dbgText + ' Poll:' + $PollMs + 'ms'
     Write-Host '| ' -NoNewline -ForegroundColor DarkCyan
     Write-Host (Limit-Text $status ($inner - 2)).PadRight($inner - 1) -NoNewline -ForegroundColor Gray
     Write-Host '|' -ForegroundColor DarkCyan
@@ -398,7 +417,7 @@ function Show-Header {
     }
 
     Write-Host '| ' -NoNewline -ForegroundColor DarkCyan
-    Write-Host '1-6 streams I noise / find S summary H help P pause L log C clear Q quit'.PadRight($inner - 1) -NoNewline -ForegroundColor DarkGray
+    Write-Host '1-6 streams I noise / find S summary H help P pause L log C clear D debug Q quit'.PadRight($inner - 1) -NoNewline -ForegroundColor DarkGray
     Write-Host '|' -ForegroundColor DarkCyan
     Write-Host '| ' -NoNewline -ForegroundColor DarkCyan
     Write-Host 'v3 keys:  E export critical alerts (JSON + CSV)   T write test alert to hook'.PadRight($inner - 1) -NoNewline -ForegroundColor DarkGray
@@ -424,6 +443,7 @@ function Show-Help {
         'E            Export critical [REG]/[EVT] alerts to JSON + CSV',
         'T            Write a TEST-ALERT to the alert hook + POST it to Lighter',
         'W            Open the live web dashboard in your browser (port 8750)',
+        'D            Toggle Debug Mode (internal [DBG] lines: timing, filters, webhook)',
         'Q or Ctrl+C  Quit cleanly'
     )
     Write-Host ''
@@ -461,6 +481,12 @@ function Show-Summary {
     if ($script:DailyLogOk) {
         [void]$rows.Add('Daily logs    : ' + $script:DailyLogDir + '  (' + $script:DailyLogCount + ' events written this session)')
     }
+    $dbgState = 'OFF'
+    if ($script:DebugMode) { $dbgState = 'ON' }
+    [void]$rows.Add('Debug mode    : ' + $dbgState + '   polls: ' + $script:PollCount + '   last poll: ' + $script:LastPollMs + ' ms   RAM: ' + $script:MemoryMb + ' MB')
+    [void]$rows.Add('Hidden file ev: noise filter ' + $script:SuppressedNoise + '   debounce ' + $script:SuppressedDebounce +
+                    '   keyword-hidden events ' + $script:HiddenKeyword)
+    [void]$rows.Add('Webhook       : sent ' + $script:WebhookSent + '   failed ' + $script:WebhookFailed + '   last: ' + (Limit-Text $script:LastWebhookStatus 40))
 
     [void]$rows.Add('')
     [void]$rows.Add('Top folders by file changes:')
@@ -515,9 +541,33 @@ function Test-NoisyPath {
     }
     # Never report our own log file (writing to it would create events).
     if ($script:LogPath -and $lower -eq $script:LogPath.ToLowerInvariant().Replace('/', '\')) { return $true }
-    # v3: never report our own alert hook (state) or export folders.
+    return $false
+}
+
+# Is this path inside one of SysWatch's own output folders (state, exports,
+# logs)? Those are always hidden, even when the noise filter is off.
+function Test-OwnPath {
+    param([string]$FullPath)
+    if (-not $FullPath) { return $false }
+    $lower = $FullPath.ToLowerInvariant().Replace('/', '\')
     foreach ($own in $script:OwnDirs) {
-        if ($own -and ($lower.StartsWith($own) )) { return $true }
+        if ($own -and ($lower.StartsWith($own))) { return $true }
+    }
+    return $false
+}
+
+# Should this file event be hidden (own folders, or the noise filter)?
+# Keeps the debug counters: own-folder events are not counted as noise.
+function Test-HiddenFileEvent {
+    param([string]$FullPath, [string]$OldPath = '')
+    if (Test-OwnPath $FullPath) { return $true }
+    if ($OldPath -and (Test-OwnPath $OldPath) -and (Test-NoisyPath $FullPath)) { return $true }
+    if (Test-NoisyPath $FullPath) {
+        $script:SuppressedNoise++
+        if ($script:DebugMode) {
+            Write-DebugEntry -Component 'FILE' -Message ('Skipped by noise filter: ' + $FullPath)
+        }
+        return $true
     }
     return $false
 }
@@ -569,12 +619,13 @@ function Read-FileEvents {
             $time = $ev.TimeGenerated
             if ($ev.SourceIdentifier -eq 'SysWatch.Error') {
                 Write-Notice 'File watcher buffer overflow - some file events may have been missed.' 'Red'
+                Add-RecentError 'FILE' 'File watcher buffer overflow - some file events may have been missed.'
                 continue
             }
 
             $a = $ev.SourceEventArgs
             $full = $a.FullPath
-            if (Test-NoisyPath $full) { continue }
+            if (Test-HiddenFileEvent $full) { continue }
 
             switch ($a.ChangeType.ToString()) {
                 'Created' {
@@ -586,7 +637,13 @@ function Read-FileEvents {
                     # row. Show at most one MODIFIED per file every 500 ms.
                     $key = $full.ToLowerInvariant()
                     $last = $script:LastChanged[$key]
-                    if ($last -and (($time - $last).TotalMilliseconds -lt 500)) { continue }
+                    if ($last -and (($time - $last).TotalMilliseconds -lt 500)) {
+                        $script:SuppressedDebounce++
+                        if ($script:DebugMode) {
+                            Write-DebugEntry -Component 'FILE' -Message ('Skipped by 500 ms debounce (repeat MODIFIED): ' + $full)
+                        }
+                        continue
+                    }
                     $script:LastChanged[$key] = $time
                     Add-FolderCount $full
                     Write-Event 'FILE' 'MODIFIED' $full $time
@@ -596,7 +653,9 @@ function Read-FileEvents {
                     Write-Event 'FILE' 'DELETED' $full $time
                 }
                 'Renamed' {
-                    if (Test-NoisyPath $a.OldFullPath) {
+                    # The old name was hidden by the noise filter (or is in one of
+                    # our own folders) but the new name is not: show it as created.
+                    if ((Test-NoisyPath $a.OldFullPath) -or (Test-OwnPath $a.OldFullPath)) {
                         # Moved out of a noisy folder: show it as created.
                         Add-FolderCount $full
                         Write-Event 'FILE' 'CREATED' $full $time
@@ -608,6 +667,7 @@ function Read-FileEvents {
             }
         } catch {
             # One bad event should never stop the monitor.
+            Add-RecentError 'FILE' $_.Exception.Message
         } finally {
             Remove-Event -EventIdentifier $ev.EventIdentifier -ErrorAction SilentlyContinue
         }
@@ -708,6 +768,7 @@ function Get-NetworkSnapshot {
         } catch {
             # Get-NetTCPConnection missing or failing: switch to netstat.
             $script:NetMethod = 'netstat'
+            Write-DebugEntry -Component 'NET' -Message ('Get-NetTCPConnection unavailable (' + $_.Exception.Message + ') - using netstat instead.')
         }
     }
 
@@ -729,6 +790,7 @@ function Get-NetworkSnapshot {
         return $snap
     } catch {
         $script:NetBroken = $true
+        Add-RecentError 'NET' ('Network monitoring unavailable: ' + $_.Exception.Message)
         Write-Notice 'Network monitoring unavailable on this system - continuing without it.' 'Red'
         return $null
     }
@@ -834,6 +896,9 @@ function Get-StartupSnapshot {
             }
         } catch {
             # Access denied or no registry (non-Windows): skip this key.
+            if ($script:DebugMode -and (Test-DebugRepeat ('REG|' + $k.Label) 60)) {
+                Write-DebugEntry -Component 'REG' -Message ('Could not read ' + $k.Label + ': ' + $_.Exception.Message)
+            }
         }
     }
 
@@ -859,6 +924,7 @@ function Get-StartupSnapshot {
     if (-not $readable) {
         if (-not $script:RegWarned) {
             $script:RegWarned = $true
+            Add-RecentError 'REG' 'Startup/registry monitoring unavailable on this system.'
             Write-Notice 'Startup/registry monitoring unavailable on this system - continuing without it.' 'Red'
         }
         return $null
@@ -924,6 +990,7 @@ function Initialize-EventLogs {
     }
     if (-not $script:EvtBaselined) {
         $script:EvtBroken = $true
+        Add-RecentError 'EVT' 'Event log monitoring unavailable (Get-WinEvent missing or no access).'
         Write-Notice 'Event log monitoring unavailable (Get-WinEvent missing or no access) - continuing without it.' 'Red'
     }
 }
@@ -937,6 +1004,11 @@ function Read-EventLogs {
             # Newest first; look at a recent window and keep only newer records.
             $recent = @(Get-WinEvent -LogName $log -MaxEvents 200 -ErrorAction Stop)
         } catch {
+            if ($_.Exception.Message -notmatch 'No events were found') {
+                if ($script:DebugMode) {
+                    Write-DebugEntry -Component 'EVT' -Message ('Could not read ' + $log + ' log: ' + $_.Exception.Message) -IsError
+                }
+            }
             continue
         }
         $last = $script:EvtLastId[$log]
@@ -985,6 +1057,7 @@ function Start-Logging {
         return $true
     } catch {
         Write-Notice ("Could not open log file: " + $_.Exception.Message) 'Red'
+        Add-RecentError 'LOG' $_.Exception.Message
         return $false
     }
 }
@@ -1096,6 +1169,7 @@ function Read-Hotkeys {
                 'E' { Export-Alerts }
                 'T' { Send-TestAlert }
                 'W' { Open-Dashboard }
+                'D' { Switch-DebugMode }
                 'Q' {
                     $script:Quit = $true
                 }
@@ -1104,6 +1178,7 @@ function Read-Hotkeys {
     } catch {
         # No interactive console: keyboard controls are simply unavailable.
         $script:KeyboardOk = $false
+        Write-DebugEntry -Component 'KEYS' -Message 'No interactive console - keyboard controls are unavailable.'
     }
 }
 
@@ -1216,12 +1291,48 @@ function Initialize-AlertHook {
     } catch {
         $script:HookOk = $false
         Write-Notice ('Alert hook folder unavailable (' + $script:StatePath + '): ' + $_.Exception.Message) 'Red'
+        Add-RecentError 'HOOK' $_.Exception.Message
+    }
+}
+
+# Build the "debug" section of status.json (read by the dashboard /api/debug).
+function Get-DebugStatus {
+    $all = @($script:RecentErrors.ToArray())
+    if ($all.Count -gt 10) { $errs = @($all[($all.Count - 10)..($all.Count - 1)]) } else { $errs = $all }
+    $recent = @($script:DebugRecent.ToArray())
+    $webhookUrl = $WebhookUrl
+    if ($DisableWebhook) { $webhookUrl = '' }
+    return [ordered]@{
+        debug_mode                = [bool]$script:DebugMode
+        poll_count                = [int]$script:PollCount
+        last_poll_ms              = [double]$script:LastPollMs
+        poll_breakdown_ms         = [ordered]@{
+            proc = [double]$script:PollBreakdown.proc
+            net  = [double]$script:PollBreakdown.net
+            svc  = [double]$script:PollBreakdown.svc
+            reg  = [double]$script:PollBreakdown.reg
+            evt  = [double]$script:PollBreakdown.evt
+        }
+        memory_mb                 = [double]$script:MemoryMb
+        suppressed_noise_count    = [int]$script:SuppressedNoise
+        suppressed_debounce_count = [int]$script:SuppressedDebounce
+        keyword_hidden_count      = [int]$script:HiddenKeyword
+        webhook_url               = [string]$webhookUrl
+        webhook_sent              = [int]$script:WebhookSent
+        webhook_failed            = [int]$script:WebhookFailed
+        last_webhook_status       = [string]$script:LastWebhookStatus
+        recent_errors             = [string[]]$errs
+        recent_debug              = [string[]]$recent
+        debug_log_file            = (Join-Path ([string]$script:DailyLogDir) ('syswatch-debug-' + (Get-Date -Format 'yyyy-MM-dd') + '.log'))
     }
 }
 
 # status.json tells other apps if SysWatch is running.
+# It is updated at start, every 5 polls, on Debug Mode changes, after
+# critical alerts, and on exit. It also contains a "debug" section.
 function Write-StatusFile {
     param([bool]$Running)
+    $script:StatusRunning = $Running
     if (-not $script:HookOk) { return }
     try {
         $status = [ordered]@{
@@ -1235,12 +1346,20 @@ function Write-StatusFile {
             latest_alert_file = $script:LatestFile
             alerts_log_file   = $script:JsonlFile
             alert_count       = $script:Alerts.Count
+            debug             = (Get-DebugStatus)
         }
         if (-not $Running) { $status['stopped_at'] = (Format-IsoTime) }
-        $json = ConvertTo-Json -InputObject $status -Depth 4
+        $json = ConvertTo-Json -InputObject $status -Depth 6
         Write-FileAtomic $script:StatusFile ($json + "`n")
     } catch {
-        Write-Notice ('Could not update status.json: ' + $_.Exception.Message) 'Red'
+        $script:StatusErrors++
+        if ($script:StatusErrors -le 3) {
+            Write-Notice ('Could not update status.json: ' + $_.Exception.Message) 'Red'
+        }
+        # Record without rewriting status.json (that could fail again).
+        $line = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' [STATUS] ' + $_.Exception.Message
+        [void]$script:RecentErrors.Add($line)
+        while ($script:RecentErrors.Count -gt 25) { $script:RecentErrors.RemoveAt(0) }
     }
 }
 
@@ -1301,6 +1420,7 @@ function Write-AlertHook {
         if ($script:HookErrors -le 3) {
             Write-Notice ('Alert hook write failed: ' + $_.Exception.Message) 'Red'
         }
+        Add-RecentError 'HOOK' $_.Exception.Message
     }
 }
 
@@ -1312,6 +1432,8 @@ function Register-CriticalAlert {
     [void]$script:Alerts.Add($alert)
     Write-AlertHook $alert
     Send-AlertWebhook $alert
+    Write-DebugEntry -Component 'ALERT' -Message ('Critical alert ' + $alert.alert_id + ' [' + $alert.category + '] ' + $alert.action + ' (' + $alert.severity + ')')
+    Write-StatusFile $script:StatusRunning
 }
 
 # T hotkey (or -EmitTestAlert): write a clearly labeled fake alert so the
@@ -1327,12 +1449,14 @@ function Send-TestAlert {
     Write-AlertHook $alert
     Send-AlertWebhook $alert
     # v4: keep the test alert in the automatic daily log too.
-    try { Write-DailyLog 'EVT' 'TEST-ALERT' $alert.detail $now } catch { }
+    try { Write-DailyLog 'EVT' 'TEST-ALERT' $alert.detail $now } catch { Add-RecentError 'LOG' $_.Exception.Message }
     if ($script:HookOk) {
         Write-Notice ('Test alert ' + $alert.alert_id + ' written -> ' + $script:LatestFile) 'Yellow'
     } else {
         Write-Notice ('Test alert ' + $alert.alert_id + ' recorded in memory (alert hook folder unavailable).') 'Yellow'
     }
+    Write-DebugEntry -Component 'ALERT' -Message ('Test alert ' + $alert.alert_id + ' written.')
+    Write-StatusFile $script:StatusRunning
 }
 
 # E hotkey (or -ExportOnExit): save all critical alerts of this session as
@@ -1383,6 +1507,7 @@ function Export-Alerts {
         Write-Notice ('  CSV  -> ' + $csvFile) 'Green'
     } catch {
         Write-Notice ('Export failed: ' + $_.Exception.Message) 'Red'
+        Add-RecentError 'EXPORT' $_.Exception.Message
     }
 }
 
@@ -1518,16 +1643,20 @@ function Initialize-DailyLogs {
     } catch {
         $script:DailyLogOk = $false
         Write-Host ('Daily log folder unavailable (' + $script:DailyLogDir + '): ' + $_.Exception.Message) -ForegroundColor Red
+        Add-RecentError 'LOG' ('Daily log folder unavailable: ' + $_.Exception.Message)
         return
     }
 
     try {
         $cutoff = (Get-Date).Date.AddDays(-$RetentionDays)
         $old = @(Get-ChildItem -LiteralPath $script:DailyLogDir -File -ErrorAction Stop |
-                 Where-Object { $_.Name -match '^syswatch-\d{4}-\d{2}-\d{2}\.(jsonl|csv)$' })
+                 Where-Object { $_.Name -match '^syswatch-(\d{4}-\d{2}-\d{2})\.(jsonl|csv)$' -or $_.Name -match '^syswatch-debug-(\d{4}-\d{2}-\d{2})\.log$' })
         foreach ($f in $old) {
             $fileDate = [datetime]::MinValue
-            $nameDate = $f.Name.Substring(9, 10)
+            # The date is capture group 1 of whichever pattern matched above.
+            $nameDate = ''
+            $dm = [regex]::Match($f.Name, '(\d{4}-\d{2}-\d{2})')
+            if ($dm.Success) { $nameDate = $dm.Groups[1].Value }
             $parsed = [datetime]::TryParseExact($nameDate, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture,
                                                 [System.Globalization.DateTimeStyles]::None, [ref]$fileDate)
             if ($parsed -and $fileDate -lt $cutoff) {
@@ -1536,6 +1665,7 @@ function Initialize-DailyLogs {
         }
     } catch {
         # Pruning is best effort; never stop SysWatch because of it.
+        Add-RecentError 'LOG' ('Old log cleanup failed: ' + $_.Exception.Message)
     }
 }
 
@@ -1583,6 +1713,7 @@ function Write-DailyLog {
         if ($script:DailyLogErrors -le 3) {
             Write-Notice ('Daily log write failed: ' + $_.Exception.Message) 'Red'
         }
+        Add-RecentError 'LOG' ('Daily log write failed: ' + $_.Exception.Message)
     }
 }
 
@@ -1597,11 +1728,17 @@ function Write-DailyLog {
 
 $script:WebhookSent   = 0
 $script:WebhookFailed = 0
+$script:LastWebhookStatus = 'Not sent yet'
 
 function Send-AlertWebhook {
     param($Alert)
-    if ($DisableWebhook) { return }
-    if (-not $WebhookUrl) { return }
+    if ($DisableWebhook -or -not $WebhookUrl) {
+        $script:LastWebhookStatus = 'Disabled'
+        if ($script:DebugMode) {
+            Write-DebugEntry -Component 'WEBHOOK' -Message 'Webhook disabled (-DisableWebhook or empty -WebhookUrl) - alert not POSTed.'
+        }
+        return
+    }
     $stream = $null
     $resp = $null
     try {
@@ -1634,13 +1771,34 @@ function Send-AlertWebhook {
         $stream = $null
         $resp = $req.GetResponse()
         $script:WebhookSent++
+        $code = 0
+        try { $code = [int]$resp.StatusCode } catch { $code = 0 }
+        if ($code -gt 0) { $script:LastWebhookStatus = 'HTTP ' + $code } else { $script:LastWebhookStatus = 'HTTP OK' }
     } catch {
-        # Lighter not running, timeout, refused: ignore silently.
+        # Lighter not running, timeout, refused: ignore silently (but remember why, for Debug Mode).
         $script:WebhookFailed++
+        $inner = $_.Exception
+        while ($inner.InnerException) { $inner = $inner.InnerException }
+        if ($inner -is [System.Net.WebException] -and $inner.Response) {
+            try {
+                $script:LastWebhookStatus = 'HTTP ' + [int]$inner.Response.StatusCode + ' ' + [string]$inner.Response.StatusDescription
+                $inner.Response.Close()
+            } catch {
+                $script:LastWebhookStatus = 'Failed: ' + $_.Exception.Message
+            }
+        } elseif ($inner -is [System.Net.WebException] -and ($inner.Status -eq [System.Net.WebExceptionStatus]::Timeout)) {
+            $script:LastWebhookStatus = 'Timeout: ' + $inner.Message
+        } else {
+            $script:LastWebhookStatus = 'Refused/Offline: ' + $inner.Message
+        }
     } finally {
         if ($stream) { try { $stream.Close() } catch { } }
         if ($resp)   { try { $resp.Close() } catch { } }
     }
+    # Debug: always record the webhook result in the debug log; print it
+    # in the terminal only when Debug Mode is ON.
+    $hookOk = $script:LastWebhookStatus.StartsWith('HTTP 2')
+    Write-DebugEntry -Component 'WEBHOOK' -Message ('POST ' + $WebhookUrl + ' -> ' + $script:LastWebhookStatus + '  (alert ' + $Alert.alert_id + ')') -IsError:(-not $hookOk)
 }
 
 # =====================================================================
@@ -1726,9 +1884,146 @@ function Open-Dashboard {
         }
     } catch {
         Write-Notice ('Could not open the dashboard: ' + $_.Exception.Message + '  Try ' + $url) 'Red'
+        Add-RecentError 'DASHBOARD' $_.Exception.Message
     }
 }
 
+
+
+# =====================================================================
+#  12. DEBUG MODE  (-DebugMode, D key)
+# =====================================================================
+#
+#  Debug Mode helps you (or whoever helps you) see what SysWatch itself is
+#  doing inside:
+#    - how long each poll cycle takes (PROC / NET / SVC / REG / EVT)
+#    - how much memory (RAM) SysWatch uses
+#    - which file events were hidden by the noise filter or the 500 ms debounce
+#    - which events were hidden by the / keyword filter
+#    - what happened when a critical alert was POSTed to Lighter (webhook)
+#    - internal errors that SysWatch caught and continued after
+#
+#  Debug information is ALWAYS written to a daily debug log file:
+#     logs\syswatch-debug-YYYY-MM-DD.log
+#  When Debug Mode is ON (start with -DebugMode, or press D), the most
+#  useful debug lines are also printed in the terminal feed as [DBG ] lines.
+#  state\status.json also gets a "debug" section, which the dashboard reads.
+
+$script:DebugMode        = [bool]$DebugMode
+$script:DebugLogReady    = $false
+$script:DebugLogFailed   = $false
+$script:DebugFileOk      = $false
+$script:DebugRecent      = New-Object System.Collections.ArrayList   # last 50 debug/error lines
+$script:RecentErrors     = New-Object System.Collections.ArrayList   # last 25 caught errors
+$script:PollCount        = 0
+$script:LastPollMs       = 0.0
+$script:PollBreakdown    = [ordered]@{ proc = 0.0; net = 0.0; svc = 0.0; reg = 0.0; evt = 0.0 }
+$script:MemoryMb         = 0.0
+$script:SuppressedNoise  = 0
+$script:SuppressedDebounce = 0
+$script:HiddenKeyword    = 0
+$script:StatusRunning    = $true
+$script:StatusErrors     = 0
+$script:DebugSeen        = @{}       # repeated debug/error text -> last time it was recorded
+
+# Remember one debug/error line in memory (newest at the end, max 50).
+function Add-DebugRecent {
+    param([string]$Line)
+    [void]$script:DebugRecent.Add($Line)
+    while ($script:DebugRecent.Count -gt 50) { $script:DebugRecent.RemoveAt(0) }
+}
+
+# Write one debug line:
+#   - always to logs\syswatch-debug-YYYY-MM-DD.log (if the log folder exists)
+#   - always kept in memory (last 50)
+#   - printed in the terminal only when Debug Mode is ON
+# -IsError:   print in DarkRed instead of DarkGray.
+function Write-DebugEntry {
+    param(
+        [string]$Component,
+        [string]$Message,
+        [switch]$IsError
+    )
+    $now = Get-Date
+    $msg = ''
+    if ($Message) { $msg = ($Message -replace '\s+', ' ').Trim() }
+    $fileLine = '[' + $now.ToString('yyyy-MM-dd HH:mm:ss.fff') + '] [DBG] [' + $Component + '] ' + $msg
+    Add-DebugRecent $fileLine
+
+    if ($script:DebugLogReady -and $script:DailyLogOk -and -not $script:DebugLogFailed) {
+        try {
+            $file = Join-Path $script:DailyLogDir ('syswatch-debug-' + $now.ToString('yyyy-MM-dd') + '.log')
+            [System.IO.File]::AppendAllText($file, $fileLine + "`n", $script:Utf8NoBom)
+            $script:DebugFileOk = $true
+        } catch {
+            # Cannot write the debug log: stop trying so we never loop or flood.
+            $script:DebugLogFailed = $true
+        }
+    }
+
+    if ($script:DebugMode) {
+        $color = 'DarkGray'
+        if ($IsError) { $color = 'DarkRed' }
+        try {
+            Write-Host ('[' + $now.ToString('HH:mm:ss') + '] ') -NoNewline -ForegroundColor DarkGray
+            Write-Host '[DBG ] ' -NoNewline -ForegroundColor $color
+            Write-Host ('[' + $Component + '] ') -NoNewline -ForegroundColor $color
+            Write-Host (Limit-Text $msg 160) -ForegroundColor $color
+        } catch { }
+    }
+}
+
+# Should this repeated message be recorded again? The same message from the
+# same component is recorded at most once per $Seconds. This stops a problem
+# that repeats every poll (for example a watcher that is unavailable) from
+# flooding the debug log and the recent error list.
+function Test-DebugRepeat {
+    param([string]$Key, [int]$Seconds = 60)
+    $now = Get-Date
+    if ($script:DebugSeen.ContainsKey($Key)) {
+        if (($now - $script:DebugSeen[$Key]).TotalSeconds -lt $Seconds) { return $false }
+    }
+    $script:DebugSeen[$Key] = $now
+    if ($script:DebugSeen.Count -gt 2000) { $script:DebugSeen = @{} }
+    return $true
+}
+
+# Record an exception that SysWatch caught (and continued after).
+# The same error is recorded at most once per minute.
+function Add-RecentError {
+    param([string]$Component, [string]$Message)
+    $msg = ''
+    if ($Message) { $msg = ($Message -replace '\s+', ' ').Trim() }
+    if (-not (Test-DebugRepeat ('ERR|' + $Component + '|' + $msg) 60)) { return }
+    $line = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' [' + $Component + '] ' + $msg
+    [void]$script:RecentErrors.Add($line)
+    while ($script:RecentErrors.Count -gt 25) { $script:RecentErrors.RemoveAt(0) }
+    Write-DebugEntry -Component $Component -Message ('ERROR: ' + $msg) -IsError
+}
+
+# D key: switch Debug Mode on or off while SysWatch is running.
+function Switch-DebugMode {
+    $script:DebugMode = -not $script:DebugMode
+    if ($script:DebugMode) {
+        Write-Notice 'Debug Mode ON - showing internal [DBG] lines (poll timing, hidden events, webhook results, errors). Press D to turn it off.' 'Cyan'
+        Write-DebugEntry -Component 'DEBUG' -Message 'Debug Mode turned ON with the D key.'
+    } else {
+        Write-DebugEntry -Component 'DEBUG' -Message 'Debug Mode turned OFF with the D key.'
+        Write-Notice ('Debug Mode OFF - debug lines are still saved to ' + (Join-Path $script:DailyLogDir 'syswatch-debug-YYYY-MM-DD.log')) 'Cyan'
+    }
+    Write-StatusFile $script:StatusRunning
+}
+
+# How much RAM (MB) this PowerShell process is using right now.
+function Get-MemoryMb {
+    try {
+        $p = [System.Diagnostics.Process]::GetCurrentProcess()
+        $p.Refresh()
+        return [math]::Round($p.WorkingSet64 / 1MB, 1)
+    } catch {
+        return 0.0
+    }
+}
 
 # =====================================================================
 #  MAIN PROGRAM
@@ -1756,10 +2051,15 @@ try {
         [void](Start-Logging $logTarget)
     }
 
-    # v3: set up the alert hook folder + status.json (running: true).
-    Initialize-AlertHook
     # v4: automatic daily logs (create folder, prune old files).
     Initialize-DailyLogs
+    $script:DebugLogReady = $true
+    if ($DisableWebhook -or -not $WebhookUrl) { $script:LastWebhookStatus = 'Disabled' }
+    $dbgStart = 'OFF'
+    if ($script:DebugMode) { $dbgStart = 'ON' }
+    Write-DebugEntry -Component 'START' -Message ('SysWatch ' + $script:Version + ' starting (PID ' + $PID + ', PowerShell ' + $PSVersionTable.PSVersion + ', Debug Mode ' + $dbgStart + ', poll ' + $PollMs + ' ms, watching ' + $Path + ')')
+    # v3: set up the alert hook folder + status.json (running: true).
+    Initialize-AlertHook
     # Folders whose file changes we never report (our own output).
     $script:OwnDirs = @()
     foreach ($d in @($script:StatePath, $script:ExportPath, $script:DailyLogDir)) {
@@ -1782,21 +2082,27 @@ try {
         Write-Notice ('Webhook: critical alerts are also POSTed to ' + $WebhookUrl + ' (silent if not running)') 'DarkCyan'
     }
     Write-Notice ('Press W to open the live web dashboard: http://127.0.0.1:' + $DashboardPort + '/') 'DarkCyan'
+    if ($script:DebugMode) {
+        Write-Notice ('Debug Mode ON - internal [DBG] lines are shown. Debug log: ' + (Join-Path $script:DailyLogDir 'syswatch-debug-YYYY-MM-DD.log') + '  (press D to toggle)') 'Cyan'
+    } else {
+        Write-Notice 'Press D to turn on Debug Mode (internal timing, hidden events, webhook results, errors).' 'DarkCyan'
+    }
     if ($EmitTestAlert) { Send-TestAlert }
     Write-Notice 'Starting... taking first snapshots (processes, network, services, startup entries, event logs).'
 
     # Baseline snapshots: we only report CHANGES compared to these.
     # Each baseline is guarded so one failing source cannot stop the others.
     $prevProc = @{}
-    try { $prevProc = Get-ProcessSnapshot } catch { Write-Notice ("Process snapshot failed: " + $_.Exception.Message) 'Red' }
+    try { $prevProc = Get-ProcessSnapshot } catch { Write-Notice ("Process snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'PROC' ("Process snapshot failed: " + $_.Exception.Message) }
     $prevNet = $null
-    try { $prevNet = Get-NetworkSnapshot } catch { Write-Notice ("Network snapshot failed: " + $_.Exception.Message) 'Red' }
+    try { $prevNet = Get-NetworkSnapshot } catch { Write-Notice ("Network snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'NET' ("Network snapshot failed: " + $_.Exception.Message) }
     $prevSvc = @{}
-    try { $prevSvc = Get-ServiceSnapshot } catch { Write-Notice ("Service snapshot failed: " + $_.Exception.Message) 'Red' }
+    try { $prevSvc = Get-ServiceSnapshot } catch { Write-Notice ("Service snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'SVC' ("Service snapshot failed: " + $_.Exception.Message) }
     $prevReg = $null
-    try { $prevReg = Get-StartupSnapshot } catch { Write-Notice ("Startup snapshot failed: " + $_.Exception.Message) 'Red' }
+    try { $prevReg = Get-StartupSnapshot } catch { Write-Notice ("Startup snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'REG' ("Startup snapshot failed: " + $_.Exception.Message) }
     try { Initialize-EventLogs } catch {
         $script:EvtBroken = $true
+        Add-RecentError 'EVT' ('Event log monitoring unavailable: ' + $_.Exception.Message)
         Write-Notice 'Event log monitoring unavailable - continuing without it.' 'Red'
     }
 
@@ -1816,6 +2122,10 @@ try {
 
         if (($clock.ElapsedMilliseconds - $lastPoll) -ge $PollMs) {
             $lastPoll = $clock.ElapsedMilliseconds
+            $script:PollCount++
+            # Debug: time the whole poll cycle and each part of it.
+            $cycleTimer = [System.Diagnostics.Stopwatch]::StartNew()
+            $partTimer  = [System.Diagnostics.Stopwatch]::StartNew()
 
             # Refresh PID -> name lookup used by the network watcher.
             $newProc = Get-ProcessSnapshot
@@ -1825,30 +2135,74 @@ try {
 
             try {
                 Compare-Processes $prevProc $newProc
-            } catch { Write-Notice ("Process check failed: " + $_.Exception.Message) 'Red' }
+            } catch { Write-Notice ("Process check failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'PROC' ("Process check failed: " + $_.Exception.Message) }
             $prevProc = $newProc
+            $script:PollBreakdown.proc = [math]::Round($partTimer.Elapsed.TotalMilliseconds, 1)
+
+            $partTimer.Restart()
 
             try {
                 $newNet = Get-NetworkSnapshot
                 Compare-Network $prevNet $newNet
                 if ($null -ne $newNet) { $prevNet = $newNet }
-            } catch { Write-Notice ("Network check failed: " + $_.Exception.Message) 'Red' }
+            } catch { Write-Notice ("Network check failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'NET' ("Network check failed: " + $_.Exception.Message) }
+            $script:PollBreakdown.net = [math]::Round($partTimer.Elapsed.TotalMilliseconds, 1)
+
+            $partTimer.Restart()
 
             try {
                 $newSvc = Get-ServiceSnapshot
                 Compare-Services $prevSvc $newSvc
                 $prevSvc = $newSvc
-            } catch { Write-Notice ("Service check failed: " + $_.Exception.Message) 'Red' }
+            } catch { Write-Notice ("Service check failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'SVC' ("Service check failed: " + $_.Exception.Message) }
+            $script:PollBreakdown.svc = [math]::Round($partTimer.Elapsed.TotalMilliseconds, 1)
+
+            $partTimer.Restart()
 
             try {
                 $newReg = Get-StartupSnapshot
                 Compare-Startup $prevReg $newReg
                 if ($null -ne $newReg) { $prevReg = $newReg }
-            } catch { Write-Notice ("Startup check failed: " + $_.Exception.Message) 'Red' }
+            } catch { Write-Notice ("Startup check failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'REG' ("Startup check failed: " + $_.Exception.Message) }
+            $script:PollBreakdown.reg = [math]::Round($partTimer.Elapsed.TotalMilliseconds, 1)
+
+            $partTimer.Restart()
 
             try {
                 Read-EventLogs
-            } catch { Write-Notice ("Event log check failed: " + $_.Exception.Message) 'Red' }
+            } catch { Write-Notice ("Event log check failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'EVT' ("Event log check failed: " + $_.Exception.Message) }
+            $script:PollBreakdown.evt = [math]::Round($partTimer.Elapsed.TotalMilliseconds, 1)
+
+            $cycleTimer.Stop()
+            $script:LastPollMs = [math]::Round($cycleTimer.Elapsed.TotalMilliseconds, 1)
+            $script:MemoryMb = Get-MemoryMb
+
+            # Debug: summary every 5 polls, or right away if a poll was slow (> 250 ms).
+            $slowPoll = ($script:LastPollMs -gt 250)
+            if ((($script:PollCount % 5) -eq 0) -or $slowPoll) {
+                $pollText = 'Poll #' + $script:PollCount + ': ' + $script:LastPollMs + ' ms total' +
+                    ' (PROC ' + $script:PollBreakdown.proc + ', NET ' + $script:PollBreakdown.net +
+                    ', SVC ' + $script:PollBreakdown.svc + ', REG ' + $script:PollBreakdown.reg +
+                    ', EVT ' + $script:PollBreakdown.evt + ' ms)  RAM ' + $script:MemoryMb + ' MB' +
+                    '  hidden: noise ' + $script:SuppressedNoise + ', debounce ' + $script:SuppressedDebounce +
+                    ', keyword ' + $script:HiddenKeyword
+                if ($slowPoll) { $pollText += '  [SLOW poll > 250 ms]' }
+                if ($script:DebugMode) {
+                    Write-DebugEntry -Component 'POLL' -Message $pollText
+                } elseif (($script:PollCount % 5) -eq 0) {
+                    # Debug Mode off: keep a lighter record (every 5 polls) in the debug log file only.
+                    $fileLine = '[' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss.fff') + '] [DBG] [POLL] ' + $pollText
+                    Add-DebugRecent $fileLine
+                    if ($script:DailyLogOk -and -not $script:DebugLogFailed) {
+                        try {
+                            [System.IO.File]::AppendAllText((Join-Path $script:DailyLogDir ('syswatch-debug-' + (Get-Date -Format 'yyyy-MM-dd') + '.log')), $fileLine + "`n", $script:Utf8NoBom)
+                            $script:DebugFileOk = $true
+                        } catch { $script:DebugLogFailed = $true }
+                    }
+                }
+            }
+            # Keep status.json (with its debug section) fresh for the dashboard.
+            if ((($script:PollCount % 5) -eq 0) -or $slowPoll -or ($script:PollCount -eq 1)) { Write-StatusFile $true }
         }
 
         # Short sleep keeps CPU usage low while staying responsive.
@@ -1875,6 +2229,7 @@ finally {
     if ($ExportOnExit -and $script:Alerts.Count -gt 0) {
         Export-Alerts 'Export on exit'
     }
+    Write-DebugEntry -Component 'STOP' -Message ('SysWatch stopping after ' + $script:PollCount + ' polls and ' + $script:TotalEvents + ' events.')
     if ($script:HookOk) {
         Write-StatusFile $false
     }
@@ -1892,5 +2247,8 @@ finally {
         Write-Notice ('Daily logs: ' + $script:DailyLogCount + ' events written to ' + $script:DailyLogDir) 'Gray'
     }
     Write-Notice ('Session: ' + $script:TotalEvents + ' events in ' + (Format-Uptime ((Get-Date) - $script:StartedAt)) + '  (' + $countLine.TrimEnd() + ')') 'Gray'
+    if ($script:DebugFileOk) {
+        Write-Notice ('Debug log: ' + (Join-Path $script:DailyLogDir ('syswatch-debug-' + (Get-Date -Format 'yyyy-MM-dd') + '.log'))) 'Gray'
+    }
     Write-Notice 'SysWatch stopped. Goodbye.' 'DarkCyan'
 }

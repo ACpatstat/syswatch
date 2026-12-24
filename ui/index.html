@@ -95,6 +95,34 @@
   .h-FILE { border-left-color: var(--file); } .h-FILE h3 { color: var(--file); }
   footer { color: var(--muted); font-size: 12px; margin-top: 14px; }
   .offline { color: var(--crit); }
+  /* ---- Debug Mode (dashboard) ---- */
+  button.debug-on { background: #10283a; border-color: #38c6f4; color: #38c6f4; font-weight: bold; }
+  details.diag { margin-bottom: 14px; background: var(--panel); border: 1px solid #1d5a70; border-radius: 10px; padding: 10px 16px; }
+  details.diag summary { cursor: pointer; font-weight: bold; color: var(--file); padding: 4px 0; }
+  details.diag .diagnote { color: var(--muted); font-size: 12px; margin: 4px 0 10px; }
+  .diaggrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+  .diagcard { background: var(--panel2); border-radius: 8px; padding: 8px 12px; border-left: 4px solid #1d5a70; }
+  .diagcard .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+  .diagcard .big { font-size: 18px; font-weight: bold; margin-top: 4px; word-break: break-word; }
+  .diagcard .small { color: #c3d1dd; font-size: 12px; margin-top: 3px; word-break: break-word; }
+  .bars { margin-top: 6px; }
+  .barrow { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 2px 0; }
+  .barrow .bn { width: 38px; color: var(--muted); }
+  .barrow .bt { flex: 1; background: #0b0f14; border-radius: 3px; height: 8px; overflow: hidden; }
+  .barrow .bf { height: 8px; background: var(--file); }
+  .barrow .bv { width: 64px; text-align: right; color: #c3d1dd; }
+  .errlist, .debugtail { background: #070a0e; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 8px 0 4px;
+    font-size: 12px; white-space: pre-wrap; word-break: break-all; overflow: auto; }
+  .errlist { max-height: 160px; color: #ff9b9b; }
+  .debugtail { max-height: 320px; color: #9fb3c6; }
+  .diaghead { color: var(--muted); font-size: 12px; margin-top: 12px; text-transform: uppercase; letter-spacing: 1px; }
+  .debughint { color: var(--file); font-size: 12px; margin: 0 0 8px; }
+  body.debug tr.evrow { cursor: pointer; }
+  body.debug tr.evrow:hover td { background: #17293a; }
+  tr.evrow.open td { background: #142433; }
+  tr.rawrow td { background: #070a0e; padding: 8px 12px; }
+  pre.rawjson { margin: 0; color: #b8e6cf; font: inherit; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+  .rawlabel { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
 </style>
 </head>
 <body>
@@ -107,6 +135,7 @@
     <label for="date" style="color:var(--muted);font-size:12px">Day:</label>
     <select id="date" title="Choose which day's log to view"></select>
     <button id="pauseBtn" title="Pause the live refresh">Pause</button>
+    <button id="debugBtn" title="Show or hide diagnostics: how SysWatch is doing inside, the debug log, and raw JSON for each event">Debug: OFF</button>
     <span id="refreshInfo" class="meta">live - refreshes every 1.5 s</span>
   </div>
 </header>
@@ -117,6 +146,23 @@
     <div class="card"><div class="label">Critical alerts (REG + EVT)</div><div class="value" id="alertCount" style="color:var(--evt)">0</div><div class="meta" id="severeCount" style="margin:4px 0 0"></div></div>
     <div class="card"><div class="label">Current log size</div><div class="value" id="logSize">-</div><div class="meta" id="connInfo" style="margin:4px 0 0"></div></div>
   </section>
+
+  <details class="diag" id="diagPanel" open style="display:none">
+    <summary>Diagnostics (Debug Mode) - what SysWatch is doing inside</summary>
+    <div class="diagnote">These numbers come from SysWatch itself (state/status.json and logs/syswatch-debug-YYYY-MM-DD.log). They refresh every 1.5 seconds while Debug Mode is on. Press <b>D</b> in the SysWatch terminal to turn its own Debug Mode on or off.</div>
+    <div class="diaggrid">
+      <div class="diagcard"><div class="label">Terminal Debug Mode</div><div class="big" id="dbgMode">-</div><div class="small" id="dbgUpdated"></div></div>
+      <div class="diagcard"><div class="label">Poll cycles</div><div class="big" id="dbgPolls">-</div><div class="small" id="dbgLastPoll"></div><div class="bars" id="dbgBars"></div></div>
+      <div class="diagcard"><div class="label">SysWatch RAM usage</div><div class="big" id="dbgMem">-</div><div class="small">Memory used by the SysWatch PowerShell process.</div></div>
+      <div class="diagcard"><div class="label">Hidden file events</div><div class="big" id="dbgHidden">-</div><div class="small" id="dbgHiddenDetail"></div></div>
+      <div class="diagcard"><div class="label">Lighter webhook</div><div class="big" id="dbgWebhook">-</div><div class="small" id="dbgWebhookDetail"></div></div>
+      <div class="diagcard"><div class="label">Recent internal errors</div><div class="big" id="dbgErrCount">-</div><div class="small">Caught by SysWatch; it kept running.</div></div>
+    </div>
+    <div class="diaghead">Recent internal errors (newest last, up to 10)</div>
+    <div class="errlist" id="dbgErrors">-</div>
+    <div class="diaghead">Debug log tail - <span id="dbgLogFile">logs/syswatch-debug-YYYY-MM-DD.log</span></div>
+    <div class="debugtail" id="dbgTail">-</div>
+  </details>
 
   <section class="filters">
     <button class="cat active" data-cat="ALL">ALL</button>
@@ -130,6 +176,8 @@
     <input id="search" type="search" placeholder="Search... (e.g. chrome, deleted, startup)" autocomplete="off">
     <span class="meta" id="shownInfo"></span>
   </section>
+
+  <div class="debughint" id="debugHint" style="display:none">Debug Mode: click any row to inspect its raw JSON.</div>
 
   <div class="tablewrap">
     <table>
@@ -189,7 +237,10 @@
 
 <script>
 (function () {
-  var state = { category: 'ALL', q: '', date: '', paused: false, followToday: true };
+  var state = { category: 'ALL', q: '', date: '', paused: false, followToday: true, debug: false };
+  var currentEvents = [];
+  var openRaw = {};   // event key -> true while its raw JSON is expanded
+  try { state.debug = (localStorage.getItem('syswatch.debugMode') === '1'); } catch (e) { state.debug = false; }
   var $ = function (id) { return document.getElementById(id); };
 
   function esc(s) {
@@ -234,21 +285,33 @@
     state.date = current;
   }
 
+  function eventKey(e) {
+    return [e.timestamp, e.category, e.action, e.detail].join('|');
+  }
+
   function renderEvents(data) {
     var tbody = $('rows');
     var events = data.events || [];
     if (!Array.isArray(events)) events = [events];
+    currentEvents = events;
     var html = '';
-    events.forEach(function (e) {
+    events.forEach(function (e, idx) {
       var cat = String(e.category || '').toUpperCase();
       var sev = String(e.severity || '').toLowerCase();
-      html += '<tr class="sev-' + esc(sev) + '">' +
+      var key = eventKey(e);
+      var isOpen = state.debug && openRaw[key];
+      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + '" data-idx="' + idx + '">' +
         '<td class="time" title="' + esc(e.timestamp) + '">' + esc(fmtTime(e.timestamp)) + '</td>' +
         '<td><span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span></td>' +
         '<td><span class="a-badge">' + esc(e.action) + '</span><span class="sev ' + esc(sev) + '">' + esc(sev) + '</span></td>' +
         '<td class="detail">' + esc(e.detail) + '</td>' +
         '<td class="plain">' + esc(e.plain_english) + '</td>' +
         '</tr>';
+      if (isOpen) {
+        var raw = '';
+        try { raw = JSON.stringify(e, null, 2); } catch (err) { raw = String(e); }
+        html += '<tr class="rawrow"><td colspan="5"><div class="rawlabel">Raw JSON of this event</div><pre class="rawjson">' + esc(raw) + '</pre></td></tr>';
+      }
     });
     tbody.innerHTML = html;
     var empty = $('emptyMsg');
@@ -260,6 +323,7 @@
     } else {
       empty.style.display = 'none';
     }
+    if (data._keep) return;
     var c = data.counts || {};
     $('totalEvents').textContent = (c.ALL || 0).toLocaleString();
     $('alertCount').textContent = (c.ALERTS || 0).toLocaleString();
@@ -284,8 +348,76 @@
     $('logSize').title = 'JSONL ' + fmtBytes(logs.jsonl_bytes) + ' + CSV ' + fmtBytes(logs.csv_bytes);
   }
 
+  // ---------- Debug Mode (dashboard) ----------
+  function asArray(x) {
+    if (x === null || x === undefined) return [];
+    return Array.isArray(x) ? x : [x];
+  }
+  function num(x, digits) {
+    if (x === null || x === undefined || isNaN(Number(x))) return '-';
+    return Number(x).toFixed(digits === undefined ? 1 : digits);
+  }
+  function applyDebugUi() {
+    document.body.classList.toggle('debug', state.debug);
+    $('debugBtn').textContent = state.debug ? 'Debug: ON' : 'Debug: OFF';
+    $('debugBtn').classList.toggle('debug-on', state.debug);
+    $('diagPanel').style.display = state.debug ? '' : 'none';
+    $('debugHint').style.display = state.debug ? '' : 'none';
+    if (!state.debug) openRaw = {};
+  }
+  function renderDebug(d) {
+    if (!state.debug) return;
+    var sd = d ? d.status_debug : null;
+    if (!sd) {
+      $('dbgMode').textContent = 'no data';
+      $('dbgUpdated').textContent = 'status.json has no debug section yet. Start SysWatch (v4 with Debug Mode support) once.';
+    } else {
+      $('dbgMode').textContent = sd.debug_mode ? 'ON' : 'OFF';
+      $('dbgMode').style.color = sd.debug_mode ? 'var(--accent)' : 'var(--muted)';
+      $('dbgUpdated').textContent = (d.syswatch_running ? 'SysWatch running' : 'SysWatch stopped') +
+        (d.status_updated_at ? ' - status updated ' + fmtTime(d.status_updated_at) : '');
+      $('dbgPolls').textContent = (sd.poll_count || 0).toLocaleString();
+      $('dbgLastPoll').textContent = 'last poll took ' + num(sd.last_poll_ms) + ' ms';
+      var b = sd.poll_breakdown_ms || {};
+      var parts = [['PROC', b.proc], ['NET', b.net], ['SVC', b.svc], ['REG', b.reg], ['EVT', b.evt]];
+      var max = 0;
+      parts.forEach(function (p) { max = Math.max(max, Number(p[1]) || 0); });
+      $('dbgBars').innerHTML = parts.map(function (p) {
+        var v = Number(p[1]) || 0;
+        var w = max > 0 ? Math.round(v * 100 / max) : 0;
+        return '<div class="barrow"><span class="bn">' + p[0] + '</span><span class="bt"><span class="bf" style="display:block;width:' + w + '%"></span></span><span class="bv">' + num(v) + ' ms</span></div>';
+      }).join('');
+      $('dbgMem').textContent = num(sd.memory_mb) + ' MB';
+      $('dbgHidden').textContent = ((sd.suppressed_noise_count || 0) + (sd.suppressed_debounce_count || 0)).toLocaleString();
+      $('dbgHiddenDetail').textContent = 'noise filter: ' + (sd.suppressed_noise_count || 0) + '  |  500 ms debounce: ' + (sd.suppressed_debounce_count || 0) +
+        '  |  keyword filter: ' + (sd.keyword_hidden_count || 0);
+      $('dbgWebhook').textContent = sd.last_webhook_status || '-';
+      $('dbgWebhookDetail').textContent = 'sent: ' + (sd.webhook_sent || 0) + '  |  failed: ' + (sd.webhook_failed || 0) +
+        (sd.webhook_url ? '  |  ' + sd.webhook_url : '  |  webhook disabled');
+      var errs = asArray(sd.recent_errors);
+      $('dbgErrCount').textContent = errs.length;
+      $('dbgErrors').textContent = errs.length ? errs.join('\n') : 'No internal errors recorded.';
+    }
+    if (d && d.debug_log_file) $('dbgLogFile').textContent = d.debug_log_file;
+    var tail = d ? asArray(d.debug_lines) : [];
+    var box = $('dbgTail');
+    var atBottom = (box.scrollTop + box.clientHeight) >= (box.scrollHeight - 20);
+    box.textContent = tail.length ? tail.join('\n') : 'No debug log lines yet today. Start SysWatch and its debug log will appear here.';
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  }
+  function loadDebug() {
+    if (!state.debug || state.paused) return;
+    fetch('/api/debug?limit=150', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(renderDebug).catch(function () {
+      $('dbgTail').textContent = 'Could not load /api/debug. Is viewer.ps1 the Debug Mode version?';
+    });
+  }
+
   function load() {
     if (state.paused) return;
+    loadDebug();
     var params = 'limit=300&category=' + encodeURIComponent(state.category) +
       '&q=' + encodeURIComponent(state.q);
     if (!state.followToday && state.date) params += '&date=' + encodeURIComponent(state.date);
@@ -324,6 +456,25 @@
     state.followToday = (state.date === todayStr());
     var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
   });
+  $('debugBtn').addEventListener('click', function () {
+    state.debug = !state.debug;
+    try { localStorage.setItem('syswatch.debugMode', state.debug ? '1' : '0'); } catch (e) { }
+    applyDebugUi();
+    var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
+    if (state.debug && wasPaused) { state.paused = false; loadDebug(); state.paused = true; }
+  });
+  $('rows').addEventListener('click', function (ev) {
+    if (!state.debug) return;
+    var tr = ev.target;
+    while (tr && tr !== this && tr.tagName !== 'TR') tr = tr.parentNode;
+    if (!tr || tr.tagName !== 'TR' || !tr.classList.contains('evrow')) return;
+    var e = currentEvents[Number(tr.getAttribute('data-idx'))];
+    if (!e) return;
+    var key = eventKey(e);
+    if (openRaw[key]) delete openRaw[key]; else openRaw[key] = true;
+    renderEvents({ events: currentEvents, counts: null, _keep: true });
+  });
+
   $('pauseBtn').addEventListener('click', function () {
     state.paused = !state.paused;
     $('pauseBtn').textContent = state.paused ? 'Resume' : 'Pause';
@@ -332,6 +483,7 @@
     if (!state.paused) load();
   });
 
+  applyDebugUi();
   load();
   setInterval(load, 1500);
 })();

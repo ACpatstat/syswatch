@@ -10,6 +10,9 @@
       GET /api/events    logged events for one day (from logs\syswatch-YYYY-MM-DD.jsonl)
                          ?limit=250&category=ALL&q=keyword&date=YYYY-MM-DD
       GET /api/status    SysWatch status, latest alert, today's log sizes
+      GET /api/debug     Debug Mode info: the "debug" section of status.json and
+                         the last lines of today's logs\syswatch-debug-YYYY-MM-DD.log
+                         ?limit=100 (1-2000)
 
     Safety:
       - Listens ONLY on 127.0.0.1 (this computer). Other computers cannot connect.
@@ -233,6 +236,53 @@ function Get-StatusResponse {
     }
 }
 
+# Last N lines of today's debug log (oldest first). Empty list if missing.
+function Read-DebugTail {
+    param([int]$Limit)
+    $lines = New-Object System.Collections.ArrayList
+    $file = Join-Path $LogPath ('syswatch-debug-' + (Get-Date).ToString('yyyy-MM-dd') + '.log')
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return ,@($lines.ToArray()) }
+    try {
+        $text = Read-SharedText $file
+    } catch {
+        return ,@($lines.ToArray())
+    }
+    $all = @($text -split "`n" | ForEach-Object { $_.TrimEnd("`r") } | Where-Object { $_.Trim() })
+    $start = $all.Count - $Limit
+    if ($start -lt 0) { $start = 0 }
+    for ($i = $start; $i -lt $all.Count; $i++) { [void]$lines.Add([string]$all[$i]) }
+    return ,@($lines.ToArray())
+}
+
+function Get-DebugResponse {
+    param($Query)
+    $limit = 100
+    $parsedLimit = 0
+    if ([int]::TryParse((Get-QueryValue $Query 'limit' '100'), [ref]$parsedLimit)) { $limit = $parsedLimit }
+    if ($limit -lt 1) { $limit = 1 }
+    if ($limit -gt 2000) { $limit = 2000 }
+
+    $status = Read-JsonFile (Join-Path $StatePath 'status.json')
+    $dbg = $null
+    $running = $false
+    if ($status) {
+        if ($status.PSObject.Properties['debug']) { $dbg = $status.debug }
+        if ($status.PSObject.Properties['running']) { $running = [bool]$status.running }
+    }
+    $file = Join-Path $LogPath ('syswatch-debug-' + (Get-Date).ToString('yyyy-MM-dd') + '.log')
+    $tail = Read-DebugTail $limit
+    return [ordered]@{
+        status_debug    = $dbg
+        syswatch_running = $running
+        status_updated_at = $(if ($status -and $status.PSObject.Properties['updated_at']) { [string]$status.updated_at } else { '' })
+        debug_log_file  = $file
+        debug_log_bytes = (Get-FileSize $file)
+        limit           = $limit
+        debug_lines     = @($tail)
+        generated_at    = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+    }
+}
+
 function Send-Response {
     param($Context, [int]$Code, [string]$ContentType, [byte[]]$Bytes)
     $res = $Context.Response
@@ -285,6 +335,10 @@ function Handle-Request {
     }
     if ($path -eq '/api/status') {
         Send-Json $Context 200 (Get-StatusResponse)
+        return
+    }
+    if ($path -eq '/api/debug') {
+        Send-Json $Context 200 (Get-DebugResponse $req.QueryString)
         return
     }
     if ($path -eq '/favicon.ico') {

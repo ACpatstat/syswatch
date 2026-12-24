@@ -5,6 +5,15 @@ changing on your Windows computer. It is a single PowerShell script: no
 installs, no Administrator rights needed for the core features, and it runs
 on **Windows PowerShell 5.1** (built into Windows 10/11) and **PowerShell 7+**.
 
+**Debug Mode**
+
+- Press **`D`** in SysWatch (or start it with **`-DebugMode`**) to show internal
+  **`[DBG ]`** lines in the terminal: how long each check takes, file events hidden by
+  the noise filter or debounce, events hidden by the keyword filter, the result of each
+  webhook POST to Lighter, and internal errors. Debug information is always saved to
+  `logs\syswatch-debug-YYYY-MM-DD.log`, and the dashboard has its own **Debug: OFF/ON** button.
+  See [Debug Mode](#debug-mode).
+
 **New in v4**
 
 - **Automatic daily logs**: every event from all 6 streams is saved automatically,
@@ -82,6 +91,7 @@ Press `H` for the hotkey card and `Q` to quit cleanly.
 | `E` | **Export** all critical `[REG]`/`[EVT]` alerts of this session to JSON + CSV in the exports folder |
 | `T` | **Test alert**: write a labeled `TEST-ALERT` to the alert hook files and POST it to Lighter |
 | `W` | **Open the live web dashboard** (<http://127.0.0.1:8750/>) in your browser |
+| `D` | **Debug Mode** on/off: show internal `[DBG ]` lines (poll timing, hidden events, webhook results, errors) |
 | `Q` / `Ctrl+C` | Quit cleanly |
 
 Hidden or paused events are still counted, still logged, and critical ones
@@ -105,6 +115,7 @@ are still recorded as alerts.
 | `-WebhookUrl <url>` | `http://127.0.0.1:8742/api/alert` | **v4**: where critical alerts are POSTed. |
 | `-DisableWebhook` | off | **v4**: do not POST alerts to the webhook. |
 | `-DashboardPort <port>` | `8750` | **v4**: port of the live web dashboard opened with `W`. |
+| `-DebugMode` | off | Start with **Debug Mode** ON (toggle later with `D`). |
 
 Examples:
 
@@ -179,6 +190,87 @@ works offline. Stop it with `Ctrl+C` in its minimized window.
 | `GET /` | The dashboard page (`ui/index.html`). |
 | `GET /api/events?limit=250&category=ALL&q=...&date=YYYY-MM-DD` | Newest matching events of that day (newest first), available log dates, and counts per category. |
 | `GET /api/status` | `state\status.json`, `state\latest-alert.json`, and today's log file sizes. |
+| `GET /api/debug?limit=100` | Debug Mode info: the `debug` section of `state\status.json` and the last lines of today's debug log (see [Debug Mode](#debug-mode)). |
+
+## Debug Mode
+
+Debug Mode lets you see what SysWatch is doing *inside*, which helps when something
+looks wrong or you want to learn how it works.
+
+**Turn it on**
+
+- Start SysWatch with `-DebugMode`, for example `.\syswatch.ps1 -DebugMode` or `Start-SysWatch.bat -DebugMode`.
+- Or press **`D`** while SysWatch is running to switch Debug Mode ON or OFF.
+- The banner status line shows `DBG:ON` or `DBG:OFF`.
+
+**What you see when Debug Mode is ON** (gray `[DBG ]` lines; errors in dark red):
+
+```text
+[11:45:02] [DBG ] [POLL] Poll #10: 84.3 ms total (PROC 40.1, NET 25.0, SVC 9.2, REG 3.1, EVT 6.9 ms)  RAM 95.4 MB  hidden: noise 12, debounce 3, keyword 0
+[11:45:03] [DBG ] [FILE] Skipped by noise filter: C:\Users\donta\AppData\Local\Temp\abc.tmp
+[11:45:03] [DBG ] [FILTER] Hidden by keyword "chrome": [PROC] STARTED notepad (PID 1234)
+[11:45:04] [DBG ] [WEBHOOK] POST http://127.0.0.1:8742/api/alert -> Refused/Offline: Unable to connect to the remote server  (alert 20261224-114504-0002)
+```
+
+| Debug line | Meaning |
+| --- | --- |
+| `[POLL]` | One check cycle. Shows total time and time spent on PROC, NET, SVC, REG and EVT, plus SysWatch RAM usage. Printed every 5 polls, or right away if a poll takes more than 250 ms (marked `[SLOW poll > 250 ms]`). |
+| `[FILE]` | A file event was hidden by the noise filter, or a repeated `MODIFIED` within 500 ms was skipped (debounce). |
+| `[FILTER]` | An event was hidden on screen by the `/` keyword filter (it is still logged). |
+| `[WEBHOOK]` | Result of POSTing a critical alert to Lighter, e.g. `HTTP 200`, `Refused/Offline: ...`, `Timeout: ...` or `Disabled`. |
+| `[ALERT]` | A critical or test alert was recorded. |
+| `ERROR:` | An internal error SysWatch caught and continued after. The same error is recorded at most once per minute. |
+| `[START]` / `[STOP]` / `[DEBUG]` | SysWatch started, stopped, or Debug Mode was switched. |
+
+**The debug log file**
+
+Debug information is **always** written (even when Debug Mode is OFF) to a daily file:
+
+```text
+logs\syswatch-debug-YYYY-MM-DD.log
+```
+
+Each line looks like `[2026-12-24 11:45:02.123] [DBG] [POLL] Poll #10: ...`.
+When Debug Mode is OFF, only poll summaries (every 5 polls), webhook results, alerts,
+start/stop and errors are written, so the file stays small. Notes about hidden events
+(noise filter, debounce, keyword filter) are only recorded while Debug Mode is ON.
+Debug logs older than `-RetentionDays` (14) are deleted at startup, and changes to them
+never appear in the `[FILE]` feed.
+
+The **`S`** summary also shows the Debug Mode state, poll count, last poll time, RAM,
+hidden event counts and the last webhook result.
+
+**`state\status.json`** now has a `debug` section, updated every 5 polls, when Debug Mode
+is switched, after critical alerts, and on exit:
+
+| Field | Meaning |
+| --- | --- |
+| `debug_mode` | `true` if Debug Mode is ON in the terminal. |
+| `poll_count` | Number of poll cycles since start. |
+| `last_poll_ms` | How long the last poll cycle took (milliseconds). |
+| `poll_breakdown_ms` | Time per part: `proc`, `net`, `svc`, `reg`, `evt`. |
+| `memory_mb` | RAM used by SysWatch (MB). |
+| `suppressed_noise_count`, `suppressed_debounce_count`, `keyword_hidden_count` | File events hidden by the noise filter / debounce, and events hidden by the keyword filter. |
+| `webhook_url`, `webhook_sent`, `webhook_failed`, `last_webhook_status` | Lighter webhook address, counts, and the last result. |
+| `recent_errors` | Last 10 internal errors. |
+| `recent_debug` | Last 50 debug lines kept in memory. |
+| `debug_log_file` | Path of today's debug log. |
+
+**Dashboard Debug Mode**
+
+Click **Debug: OFF** in the top bar of the dashboard to switch it to **Debug: ON**
+(your choice is remembered in the browser). When it is ON:
+
+- A **Diagnostics** panel shows the terminal Debug Mode state, poll count and last poll
+  time with a bar for each part (PROC / NET / SVC / REG / EVT), SysWatch RAM usage,
+  hidden file event counts, the Lighter webhook status (sent, failed, last result),
+  recent internal errors, and a live tail of today's `syswatch-debug-YYYY-MM-DD.log`.
+- **Raw JSON Inspector**: click any event row to expand the exact JSON of that event
+  underneath it. Click again to collapse it.
+
+| Address | Returns |
+| --- | --- |
+| `GET /api/debug?limit=100` | `status_debug` (the `debug` section of `state\status.json`, or `null`), `debug_lines` (last `limit` lines of today's debug log, 1-2000), and the debug log file path and size. |
 
 ## Beginner guide: what each event means
 
