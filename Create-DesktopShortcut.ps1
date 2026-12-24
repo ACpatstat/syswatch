@@ -14,7 +14,7 @@
       - uses         <this folder>  as its working folder
       - uses the SysWatch icon style of the Windows command prompt
 
-    v4: a second shortcut "SysWatch Dashboard.lnk" starts
+    A second shortcut "SysWatch Dashboard.lnk" starts
     <this folder>\Start-Dashboard.bat, which opens http://127.0.0.1:8750/
 
     Run it once (right-click > Run with PowerShell, or from a terminal):
@@ -55,7 +55,7 @@ try {
     $lnk = $shell.CreateShortcut($shortcutPath)
     $lnk.TargetPath = $launcher
     $lnk.WorkingDirectory = $scriptDir
-    $lnk.Description = 'SysWatch v4 - Live Windows Logger'
+    $lnk.Description = 'SysWatch v5 - Live Windows Logger'
     $lnk.WindowStyle = 1
     $cmdIcon = Join-Path $env:SystemRoot 'System32\cmd.exe'
     if (Test-Path -LiteralPath $cmdIcon) { $lnk.IconLocation = $cmdIcon + ',0' }
@@ -70,7 +70,7 @@ if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
     Write-Host "  Starts:  $launcher"
     Write-Host "  Folder:  $scriptDir"
 
-    # v4: second shortcut for the live web dashboard.
+    # Second shortcut for the live web dashboard.
     $dashLauncher = Join-Path $scriptDir 'Start-Dashboard.bat'
     if (Test-Path -LiteralPath $dashLauncher -PathType Leaf) {
         $dashPath = Join-Path $desktop 'SysWatch Dashboard.lnk'
@@ -78,7 +78,7 @@ if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
             $dlnk = $shell.CreateShortcut($dashPath)
             $dlnk.TargetPath = $dashLauncher
             $dlnk.WorkingDirectory = $scriptDir
-            $dlnk.Description = 'SysWatch v4 - Live Log Dashboard (http://127.0.0.1:8750/)'
+            $dlnk.Description = 'SysWatch v5 - Live Log Dashboard (http://127.0.0.1:8750/)'
             $dlnk.WindowStyle = 1
             if (Test-Path -LiteralPath $cmdIcon) { $dlnk.IconLocation = $cmdIcon + ',0' }
             $dlnk.Save()
@@ -86,6 +86,24 @@ if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
             Write-Host "  Starts:  $dashLauncher"
         } catch {
             Write-Host ("Could not create the dashboard shortcut: " + $_.Exception.Message) -ForegroundColor Yellow
+        }
+    }
+    # v5: third shortcut for the Auto-Start Background Logger menu.
+    $autoLauncher = Join-Path $scriptDir 'Toggle-AutoStart.bat'
+    if (Test-Path -LiteralPath $autoLauncher -PathType Leaf) {
+        $autoPath = Join-Path $desktop 'SysWatch Auto-Start.lnk'
+        try {
+            $alnk = $shell.CreateShortcut($autoPath)
+            $alnk.TargetPath = $autoLauncher
+            $alnk.WorkingDirectory = $scriptDir
+            $alnk.Description = 'SysWatch v5 - Auto-Start Background Logger (turn ON/OFF)'
+            $alnk.WindowStyle = 1
+            if (Test-Path -LiteralPath $cmdIcon) { $alnk.IconLocation = $cmdIcon + ',0' }
+            $alnk.Save()
+            Write-Host "Desktop shortcut created: $autoPath" -ForegroundColor Green
+            Write-Host "  Starts:  $autoLauncher"
+        } catch {
+            Write-Host ("Could not create the Auto-Start shortcut: " + $_.Exception.Message) -ForegroundColor Yellow
         }
     }
     exit 0

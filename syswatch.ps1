@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v4 - a live, terminal-style logger that shows and records changes
+    SysWatch v5 - a live, terminal-style logger that shows and records changes
     on your Windows computer in real time.
 
 .DESCRIPTION
@@ -11,6 +11,21 @@
       [SVC ]  Windows services changing status, installed or removed
       [REG ]  startup / auto-run entries added, changed or removed (registry + Startup folder)
       [EVT ]  new warnings and errors in the Application and System event logs
+
+    New in v5:
+      - Background mode: start with -Headless to log quietly without a
+        terminal window (no hotkeys, no banner). Everything is still written
+        to the automatic daily logs, the debug log, status.json
+        (mode: "background") and the alert hook files, and critical alerts
+        are still POSTed to Lighter.
+      - -WithDashboard: also make sure the live web dashboard (viewer.ps1)
+        is running on localhost, started hidden if it is not.
+      - Auto-Start: Toggle-AutoStart.bat (or Toggle-AutoStart.ps1) turns a
+        safe, no-admin "start at sign-in" background logger on or off by
+        adding or removing a shortcut in your own Startup folder.
+      - Stop request: a background logger stops cleanly when
+        <StateDir>\stop-background.flag appears (created by
+        Toggle-AutoStart.ps1 option 4).
 
     New in v4:
       - Automatic daily logs: EVERY event from all 6 streams is written, as it
@@ -103,8 +118,20 @@
     caught errors. Press D to switch it on or off while running.
     Debug lines are always saved to <LogDir>\syswatch-debug-YYYY-MM-DD.log.
 
+.PARAMETER Headless
+    Run quietly in the background (no terminal window needed). Hotkeys and
+    the banner are skipped; everything is still logged to the daily logs,
+    the debug log, status.json and the alert hook files. Stop it with
+    Toggle-AutoStart.bat option 4 (or by ending the PowerShell process).
+
+.PARAMETER WithDashboard
+    Make sure the live web dashboard is running: if
+    http://127.0.0.1:<DashboardPort>/api/status does not answer, start
+    viewer.ps1 hidden on this computer. Used by Auto-Start at sign-in.
+
 .EXAMPLE
     .\syswatch.ps1
+    .\syswatch.ps1 -Headless -WithDashboard
     .\syswatch.ps1 -Path C:\Users\donta\Documents -IncludeAll
     .\syswatch.ps1 -Filter chrome -LogFile C:\Users\donta\syswatch.log
     .\syswatch.ps1 -ExportOnExit
@@ -131,8 +158,15 @@ param(
     [switch]$DisableWebhook,
     [ValidateRange(1, 65535)]
     [int]$DashboardPort = 8750,
-    [switch]$DebugMode
+    [switch]$DebugMode,
+    [switch]$Headless,
+    [switch]$WithDashboard
 )
+
+# v5: background (headless) mode. Console output functions return early.
+$script:Headless = [bool]$Headless
+if ($script:Headless) { $script:RunMode = 'background' } else { $script:RunMode = 'terminal' }
+$script:StopFlagFile = $null
 
 # =====================================================================
 #  GLOBAL STATE
@@ -140,7 +174,7 @@ param(
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v4'
+$script:Version = 'v5'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
@@ -357,6 +391,7 @@ function Write-Event {
 # Actually draw one prepared line on the screen.
 function Write-EventLine {
     param($Line)
+    if ($script:Headless) { return }
     Write-Host ('[' + $Line.Stamp + '] ') -NoNewline -ForegroundColor DarkGray
     Write-Host ('[' + $Line.Tag + '] ')   -NoNewline -ForegroundColor $Line.TagColor
     Write-Host ($Line.Action + ' ')      -NoNewline -ForegroundColor $Line.ActionColor
@@ -366,12 +401,14 @@ function Write-EventLine {
 # Small status message (not an event), e.g. "Files: OFF".
 function Write-Notice {
     param([string]$Text, [string]$Color = 'DarkYellow')
+    if ($script:Headless) { return }
     Write-Host ('[' + (Get-Date -Format 'HH:mm:ss') + '] ') -NoNewline -ForegroundColor DarkGray
     Write-Host ('** ' + $Text) -ForegroundColor $Color
 }
 
 # Draw the SysWatch v3 banner with settings and hotkeys.
 function Show-Header {
+    if ($script:Headless) { return }
     $bar = '+' + ('=' * 78) + '+'
     $inner = 78
 
@@ -1340,6 +1377,8 @@ function Write-StatusFile {
             source            = 'SysWatch'
             version           = $script:Version
             running           = $Running
+            mode              = $script:RunMode
+            pid               = $PID
             started_at        = (Format-IsoTime $script:StartedAt)
             updated_at        = (Format-IsoTime)
             watched_path      = $script:Path
@@ -1890,6 +1929,44 @@ function Open-Dashboard {
 
 
 
+# v5: -WithDashboard. Start viewer.ps1 hidden if the dashboard is not up.
+# Never opens a browser. Failures are only recorded in the debug log.
+function Start-DashboardHidden {
+    try {
+        if (Test-DashboardUp) {
+            Write-DebugEntry -Component 'DASHBOARD' -Message ('Dashboard already running on port ' + $DashboardPort + '.')
+            return
+        }
+        $viewer = Join-Path $script:ScriptDir 'viewer.ps1'
+        if (-not (Test-Path -LiteralPath $viewer -PathType Leaf)) {
+            Write-DebugEntry -Component 'DASHBOARD' -Message ('Dashboard file not found: ' + $viewer) -IsError
+            return
+        }
+        $psExe = Get-PowerShellExe
+        $viewerArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $viewer + '" -Port ' + $DashboardPort +
+                      ' -LogDir "' + $script:DailyLogDir + '" -StateDir "' + $script:StatePath + '"'
+        if ($env:OS -eq 'Windows_NT') {
+            [void](Start-Process -FilePath $psExe -ArgumentList $viewerArgs -WindowStyle Hidden -PassThru -ErrorAction Stop)
+        } else {
+            # Linux/macOS PowerShell has no -WindowStyle.
+            $viewerArgs = $viewerArgs.Replace(' -WindowStyle Hidden', '')
+            [void](Start-Process -FilePath $psExe -ArgumentList $viewerArgs -PassThru -ErrorAction Stop)
+        }
+        for ($i = 0; $i -lt 25; $i++) {
+            Start-Sleep -Milliseconds 200
+            if (Test-DashboardUp) { break }
+        }
+        if (Test-DashboardUp) {
+            Write-DebugEntry -Component 'DASHBOARD' -Message ('Started the dashboard hidden on http://127.0.0.1:' + $DashboardPort + '/')
+        } else {
+            Write-DebugEntry -Component 'DASHBOARD' -Message ('Dashboard did not answer yet on port ' + $DashboardPort + '.') -IsError
+        }
+    } catch {
+        Write-DebugEntry -Component 'DASHBOARD' -Message ('Could not start the dashboard: ' + $_.Exception.Message) -IsError
+        Add-RecentError 'DASHBOARD' $_.Exception.Message
+    }
+}
+
 # =====================================================================
 #  12. DEBUG MODE  (-DebugMode, D key)
 # =====================================================================
@@ -1961,7 +2038,7 @@ function Write-DebugEntry {
         }
     }
 
-    if ($script:DebugMode) {
+    if ($script:DebugMode -and -not $script:Headless) {
         $color = 'DarkGray'
         if ($IsError) { $color = 'DarkRed' }
         try {
@@ -2070,8 +2147,19 @@ try {
         }
     }
 
-    Clear-Host
+    if (-not $script:Headless) { Clear-Host }
     Show-Header
+    # v5: remember the stop-request file and clear an old one from a previous run.
+    if ($script:StatePath) {
+        $script:StopFlagFile = Join-Path $script:StatePath 'stop-background.flag'
+        if ($script:Headless -and (Test-Path -LiteralPath $script:StopFlagFile -PathType Leaf)) {
+            Remove-Item -LiteralPath $script:StopFlagFile -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if ($script:Headless) {
+        Write-DebugEntry -Component 'START' -Message ('Background mode (headless) - logging quietly (PID ' + $PID + ').')
+    }
+    if ($WithDashboard) { Start-DashboardHidden }
     if ($script:HookOk) {
         Write-Notice ('Alert hook ON -> ' + $script:StatePath + '  (latest-alert.json, alerts.jsonl, status.json)') 'DarkCyan'
     }
@@ -2117,7 +2205,16 @@ try {
 
     # The main loop: runs until Q is pressed (or Ctrl+C).
     while (-not $script:Quit) {
-        Read-Hotkeys
+        if ($script:Headless) {
+            # v5: background mode has no keyboard. Stop cleanly when asked.
+            if ($script:StopFlagFile -and (Test-Path -LiteralPath $script:StopFlagFile -PathType Leaf)) {
+                Write-DebugEntry -Component 'STOP' -Message 'Stop request found (stop-background.flag) - stopping the background logger.'
+                $script:Quit = $true
+                break
+            }
+        } else {
+            Read-Hotkeys
+        }
         Read-FileEvents
 
         if (($clock.ElapsedMilliseconds - $lastPoll) -ge $PollMs) {
@@ -2232,6 +2329,9 @@ finally {
     Write-DebugEntry -Component 'STOP' -Message ('SysWatch stopping after ' + $script:PollCount + ' polls and ' + $script:TotalEvents + ' events.')
     if ($script:HookOk) {
         Write-StatusFile $false
+    }
+    if ($script:Headless -and $script:StopFlagFile) {
+        Remove-Item -LiteralPath $script:StopFlagFile -Force -ErrorAction SilentlyContinue
     }
     if ($script:Logging -and $script:LogPath) {
         try {

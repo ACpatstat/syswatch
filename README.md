@@ -1,4 +1,4 @@
-# SysWatch v4 - Live Windows System Logger & Dashboard
+# SysWatch v5 - Live Windows System Logger & Dashboard
 
 SysWatch is a terminal-style program that shows, in real time, what is
 changing on your Windows computer. It is a single PowerShell script: no
@@ -13,6 +13,23 @@ on **Windows PowerShell 5.1** (built into Windows 10/11) and **PowerShell 7+**.
   webhook POST to Lighter, and internal errors. Debug information is always saved to
   `logs\syswatch-debug-YYYY-MM-DD.log`, and the dashboard has its own **Debug: OFF/ON** button.
   See [Debug Mode](#debug-mode).
+
+**New in v5**
+
+- **Auto-Start Background Logger (optional)**: double-click **`Toggle-AutoStart.bat`**
+  to turn on a hidden background logger that starts every time you sign in to
+  Windows. It only adds one shortcut (`SysWatch-Background.lnk`) to *your own*
+  Startup folder, needs no Administrator rights, and is removed just as easily.
+  See [Auto-Start Background Logger](#auto-start-background-logger-v5).
+- **Background mode**: `syswatch.ps1 -Headless` logs quietly without a terminal
+  window. `-WithDashboard` also starts the live dashboard (hidden) if it is not
+  already running.
+- **Export Filtered Report**: **Export CSV** and **Export JSON** buttons in the
+  dashboard download exactly the events matching the current day, category,
+  search and alerts-only filters (`GET /api/export`).
+- **Watchlist & Alert Rules**: a beginner-friendly panel in the dashboard that
+  highlights new startup entries, repeated Windows errors, and any process or
+  keyword you choose to watch.
 
 **New in v4**
 
@@ -116,6 +133,8 @@ are still recorded as alerts.
 | `-DisableWebhook` | off | **v4**: do not POST alerts to the webhook. |
 | `-DashboardPort <port>` | `8750` | **v4**: port of the live web dashboard opened with `W`. |
 | `-DebugMode` | off | Start with **Debug Mode** ON (toggle later with `D`). |
+| `-Headless` | off | **v5**: run quietly in the background (no hotkeys or banner); everything is still logged. |
+| `-WithDashboard` | off | **v5**: also start the live dashboard hidden if it is not already running. |
 
 Examples:
 
@@ -191,6 +210,42 @@ works offline. Stop it with `Ctrl+C` in its minimized window.
 | `GET /api/events?limit=250&category=ALL&q=...&date=YYYY-MM-DD` | Newest matching events of that day (newest first), available log dates, and counts per category. |
 | `GET /api/status` | `state\status.json`, `state\latest-alert.json`, and today's log file sizes. |
 | `GET /api/debug?limit=100` | Debug Mode info: the `debug` section of `state\status.json` and the last lines of today's debug log (see [Debug Mode](#debug-mode)). |
+| `GET /api/export?format=csv\|json&date=YYYY-MM-DD&category=ALL&q=...&alerts_only=0\|1` | **v5**: downloads the matching events of one day (up to 50,000) as `syswatch-report-<date>.csv` or `.json` (`Content-Disposition: attachment`). Uses the same filters as `/api/events`. Read-only. |
+
+`GET /api/status` also returns **v5** fields: `auto_start_enabled` (`true` if
+`SysWatch-Background.lnk` is in your Startup folder) and `run_mode`
+(`background` or `terminal`, from `status.json`).
+
+### Export Filtered Report (v5)
+
+In the filter bar, click **Export CSV** (opens in Excel) or **Export JSON**.
+The download contains the events that match the selected **Day**, category
+button, search text and **ALERTS ONLY** state, newest first. When the
+**WATCHLIST** filter is active, the dashboard saves exactly the watchlist rows
+shown (with a `watch_reason` column/field), because watch rules are stored in
+your browser.
+
+### Watchlist & Alert Rules (v5)
+
+Open the **Watchlist & Alert Rules** panel in the dashboard:
+
+- **New Startup Entries** (on by default): flags every `[REG]` `REG-ADD` /
+  `REG-CHG` event - "A program registered itself to run when Windows starts -
+  review if you didn't just install it."
+- **Repeated System Errors** (on by default): when 3 or more `[EVT]` error /
+  critical events appear in the selected day's log, an amber banner says
+  "Repeated Windows errors detected ... click to filter errors." Clicking it
+  shows the `[EVT]` events.
+- **Custom keyword / process watches**: type a word such as `chrome`,
+  `powershell` or `.exe`, click **Add**, and remove it later with the **x** on
+  its chip. Matching is not case-sensitive.
+
+Matching events get an amber **WATCH** tag, a light highlight and a plain-English
+reason ("Matched watch rule: ..."). The **WATCHLIST** button next to the category
+buttons shows only matching events, with a live match count. Rules and panel
+state are saved in your browser (`localStorage`); the dashboard server stays
+read-only.
+
 
 ## Debug Mode
 
@@ -271,6 +326,69 @@ Click **Debug: OFF** in the top bar of the dashboard to switch it to **Debug: ON
 | Address | Returns |
 | --- | --- |
 | `GET /api/debug?limit=100` | `status_debug` (the `debug` section of `state\status.json`, or `null`), `debug_lines` (last `limit` lines of today's debug log, 1-2000), and the debug log file path and size. |
+
+## Auto-Start Background Logger (v5)
+
+Auto-Start makes SysWatch log continuously in the background from the moment
+you sign in to Windows, with no terminal window open.
+
+**Turn it on or off**
+
+- Double-click **`Toggle-AutoStart.bat`**. A simple menu shows whether Auto-Start
+  is **ON** or **OFF** and whether SysWatch is running right now:
+
+```
+  [1] Turn Auto-Start ON    (SysWatch logs quietly from every sign-in)
+  [2] Turn Auto-Start OFF   (removes the Startup shortcut)
+  [3] Start Background Logger Now
+  [4] Stop Background Logger
+  [Q] Quit
+```
+
+- Or from a terminal:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Toggle-AutoStart.ps1 -Action Status
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Toggle-AutoStart.ps1 -Action Enable
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Toggle-AutoStart.ps1 -Action Disable
+```
+
+`Status` prints `AUTOSTART=ON` or `AUTOSTART=OFF` and the shortcut path.
+
+**Why it is safe**
+
+- It only creates (or deletes) one shortcut, `SysWatch-Background.lnk`, in your
+  own Startup folder (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`).
+- No Administrator rights, no registry changes, no scheduled tasks, no services.
+- Turning it OFF deletes that shortcut. You can also delete it yourself:
+  press `Win+R`, type `shell:startup`, press Enter.
+- SysWatch still only watches and records; it never changes your system.
+
+The shortcut starts:
+
+```
+powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "<syswatch folder>\syswatch.ps1" -Headless -WithDashboard
+```
+
+**Background mode (`-Headless`)**
+
+- No hotkeys and no banner; SysWatch runs quietly.
+- Everything is still written to the daily logs
+  (`logs\syswatch-YYYY-MM-DD.jsonl` / `.csv`), the debug log
+  (`logs\syswatch-debug-YYYY-MM-DD.log`), `state\status.json`,
+  `state\latest-alert.json` and `state\alerts.jsonl`, and critical alerts are
+  still POSTed to Lighter.
+- `state\status.json` gets `"mode": "background"` (or `"terminal"` for the
+  normal window) and the process `"pid"`.
+- `-WithDashboard`: if `http://127.0.0.1:8750/api/status` does not answer,
+  `viewer.ps1` is started hidden on this computer.
+- To stop it, use **[4] Stop Background Logger**. This creates
+  `state\stop-background.flag`; the background logger sees it, stops cleanly
+  (status becomes `running: false`) and removes the file. Signing out or
+  restarting also stops it.
+
+The dashboard header shows an **Auto-Start: ON / OFF** pill, and the SysWatch
+card shows whether it runs in background or terminal mode.
 
 ## Beginner guide: what each event means
 
@@ -491,7 +609,9 @@ SysWatch). Delete it whenever you like while SysWatch is not running.
 | --- | --- |
 | `syswatch.ps1` | The monitor itself. |
 | `Start-SysWatch.bat` | Double-click launcher. |
-| `Create-DesktopShortcut.ps1` | Creates `SysWatch.lnk` and `SysWatch Dashboard.lnk` on the Desktop. |
+| `Create-DesktopShortcut.ps1` | Creates `SysWatch.lnk`, `SysWatch Dashboard.lnk` and (v5) `SysWatch Auto-Start.lnk` on the Desktop. |
+| `Toggle-AutoStart.ps1` | **v5**: turns the Auto-Start Background Logger ON/OFF, shows its status, or opens the simple menu. |
+| `Toggle-AutoStart.bat` | **v5**: double-click to open the Auto-Start menu. |
 | `README.md` | This file. |
 | `viewer.ps1` | **v4**: local read-only web server for the live dashboard. |
 | `ui\index.html` | **v4**: the dashboard page (works offline). |

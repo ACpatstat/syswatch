@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v4 - Live Log Dashboard</title>
+<title>SysWatch v5 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -123,12 +123,44 @@
   tr.rawrow td { background: #070a0e; padding: 8px 12px; }
   pre.rawjson { margin: 0; color: #b8e6cf; font: inherit; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
   .rawlabel { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+  /* ---- v5: Auto-Start pill, export buttons, watchlist ---- */
+  .pill.small { font-size: 12px; padding: 3px 10px; }
+  .pill.ason { background: #0f3b2a; color: #4ade80; border: 1px solid #1f7a55; }
+  .pill.asoff { background: #2a2f36; color: var(--muted); border: 1px solid var(--line); }
+  .runmode { color: var(--muted); font-size: 11px; margin-top: 5px; }
+  button.export { border-color: #1f7a55; color: var(--accent); font-weight: bold; }
+  button.export:hover { background: #0f3b2a; }
+  .cat[data-cat="WATCHLIST"] { color: var(--warn); }
+  .cat .badgecount { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 6px; border-radius: 999px;
+    background: #3a2a10; color: var(--warn); font-size: 11px; }
+  details.watch { margin-bottom: 14px; background: var(--panel); border: 1px solid #6b5a12; border-radius: 10px; padding: 10px 16px; }
+  details.watch summary { cursor: pointer; font-weight: bold; color: var(--warn); padding: 4px 0; }
+  details.watch .note { color: var(--muted); font-size: 12px; margin: 4px 0 10px; }
+  .watchgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; }
+  .watchcard { background: var(--panel2); border-radius: 8px; padding: 10px 12px; border-left: 4px solid #6b5a12; }
+  .watchcard h3 { margin: 0 0 6px; font-size: 13px; color: var(--warn); }
+  .watchcard label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; line-height: 1.4; }
+  .watchcard .explain { color: var(--muted); font-size: 12px; margin: 4px 0 0 24px; }
+  .watchadd { display: flex; gap: 8px; margin-top: 6px; }
+  .watchadd input { flex: 1; min-width: 120px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; background: #3a2a10; color: var(--warn);
+    border: 1px solid #6b5a12; border-radius: 999px; padding: 2px 6px 2px 10px; font-size: 12px; }
+  .chip button { padding: 0 6px; border: none; background: transparent; color: var(--warn); font-weight: bold; }
+  .chip button:hover { color: #fff; }
+  .rulebanner { margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; background: #3a2a10; border: 1px solid var(--warn);
+    color: var(--warn); cursor: pointer; font-weight: bold; }
+  tr.watchhit td { background: rgba(251, 191, 36, 0.07); }
+  tr.watchhit td.time { border-left: 3px solid var(--warn); }
+  .wtag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: bold;
+    background: #3a2a10; color: var(--warn); border: 1px solid #6b5a12; }
+  .wreason { color: var(--warn); font-size: 12px; margin-top: 3px; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v4 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v5 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -136,12 +168,13 @@
     <select id="date" title="Choose which day's log to view"></select>
     <button id="pauseBtn" title="Pause the live refresh">Pause</button>
     <button id="debugBtn" title="Show or hide diagnostics: how SysWatch is doing inside, the debug log, and raw JSON for each event">Debug: OFF</button>
+    <span id="autoStartPill" class="pill small unknown" title="Is the SysWatch background logger set to start automatically when you sign in to Windows? Change it with Toggle-AutoStart.bat.">Auto-Start: ?</span>
     <span id="refreshInfo" class="meta">live - refreshes every 1.5 s</span>
   </div>
 </header>
 <main>
   <section class="strip">
-    <div class="card"><div class="label">SysWatch</div><div class="value"><span id="runPill" class="pill unknown">checking...</span></div></div>
+    <div class="card"><div class="label">SysWatch</div><div class="value"><span id="runPill" class="pill unknown">checking...</span></div><div class="runmode" id="runMode"></div></div>
     <div class="card"><div class="label">Total events (<span id="dayLabel">today</span>)</div><div class="value" id="totalEvents">0</div></div>
     <div class="card"><div class="label">Critical alerts (REG + EVT)</div><div class="value" id="alertCount" style="color:var(--evt)">0</div><div class="meta" id="severeCount" style="margin:4px 0 0"></div></div>
     <div class="card"><div class="label">Current log size</div><div class="value" id="logSize">-</div><div class="meta" id="connInfo" style="margin:4px 0 0"></div></div>
@@ -164,6 +197,31 @@
     <div class="debugtail" id="dbgTail">-</div>
   </details>
 
+  <div class="rulebanner" id="errorBanner" style="display:none" role="button" tabindex="0"></div>
+
+  <details class="watch" id="watchPanel">
+    <summary>Watchlist &amp; Alert Rules <span id="watchSummary" style="color:var(--muted);font-weight:normal"></span></summary>
+    <div class="note">Pick what you want highlighted. Matching events get an amber <b>WATCH</b> tag and a short reason. Your choices are saved in this browser only; nothing on your computer is changed.</div>
+    <div class="watchgrid">
+      <div class="watchcard">
+        <h3>Built-in smart rules</h3>
+        <label><input type="checkbox" id="ruleStartup"> <span><b>New Startup Entries</b></span></label>
+        <div class="explain">Flags every [REG] REG-ADD / REG-CHG event: a program registered itself to run when Windows starts - review if you didn't just install it.</div>
+        <label style="margin-top:8px"><input type="checkbox" id="ruleErrors"> <span><b>Repeated System Errors</b></span></label>
+        <div class="explain">Shows a warning banner when 3 or more [EVT] error / critical events appear in the selected day's log.</div>
+      </div>
+      <div class="watchcard">
+        <h3>Custom keyword / process watches</h3>
+        <div class="watchadd">
+          <input id="watchInput" type="text" maxlength="60" placeholder="Add a process or keyword to watch, e.g. chrome, powershell, .exe" autocomplete="off">
+          <button id="watchAddBtn">Add</button>
+        </div>
+        <div class="chips" id="watchChips"></div>
+        <div class="explain" style="margin-left:0">Not case-sensitive. Matches the detail, action, category or plain-English text of an event.</div>
+      </div>
+    </div>
+  </details>
+
   <section class="filters">
     <button class="cat active" data-cat="ALL">ALL</button>
     <button class="cat" data-cat="FILE">FILE</button>
@@ -173,7 +231,10 @@
     <button class="cat" data-cat="REG">REG</button>
     <button class="cat" data-cat="EVT">EVT</button>
     <button class="cat" data-cat="ALERTS">ALERTS ONLY</button>
+    <button class="cat" data-cat="WATCHLIST" title="Show only events that match your Watchlist &amp; Alert Rules">WATCHLIST <span class="badgecount" id="watchCount">0</span></button>
     <input id="search" type="search" placeholder="Search... (e.g. chrome, deleted, startup)" autocomplete="off">
+    <button class="export" id="exportCsvBtn" title="Download the events shown by the current filters as a CSV spreadsheet">Export CSV</button>
+    <button class="export" id="exportJsonBtn" title="Download the events shown by the current filters as a JSON file">Export JSON</button>
     <span class="meta" id="shownInfo"></span>
   </section>
 
@@ -232,12 +293,27 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v4 dashboard &middot; read-only &middot; served by viewer.ps1 on this computer only &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl and .csv</footer>
+  <footer>SysWatch v5 dashboard &middot; read-only &middot; served by viewer.ps1 on this computer only &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl and .csv</footer>
 </main>
 
 <script>
 (function () {
   var state = { category: 'ALL', q: '', date: '', paused: false, followToday: true, debug: false };
+  var lastData = null;        // last /api/events response
+  var lastDayAll = null;      // whole selected day (for watchlist counts), { date, events }
+  var dayAllLoading = false;
+  // v5: Watchlist & Alert Rules (saved in this browser only).
+  var watch = { startup: true, errors: true, custom: [], open: true };
+  try {
+    var savedW = JSON.parse(localStorage.getItem('syswatch.watchlist') || 'null');
+    if (savedW && typeof savedW === 'object') {
+      if (typeof savedW.startup === 'boolean') watch.startup = savedW.startup;
+      if (typeof savedW.errors === 'boolean') watch.errors = savedW.errors;
+      if (Array.isArray(savedW.custom)) watch.custom = savedW.custom.filter(function (x) { return typeof x === 'string' && x.trim(); });
+      if (typeof savedW.open === 'boolean') watch.open = savedW.open;
+    }
+  } catch (e) { }
+  function saveWatch() { try { localStorage.setItem('syswatch.watchlist', JSON.stringify(watch)); } catch (e) { } }
   var currentEvents = [];
   var openRaw = {};   // event key -> true while its raw JSON is expanded
   try { state.debug = (localStorage.getItem('syswatch.debugMode') === '1'); } catch (e) { state.debug = false; }
@@ -289,9 +365,145 @@
     return [e.timestamp, e.category, e.action, e.detail].join('|');
   }
 
+
+  // ---------- v5: Watchlist & Alert Rules ----------
+  function matchReasons(e) {
+    var reasons = [];
+    var cat = String(e.category || '').toUpperCase();
+    var act = String(e.action || '').toUpperCase();
+    if (watch.startup && cat === 'REG' && (act === 'REG-ADD' || act === 'REG-CHG')) {
+      reasons.push("New Startup Entries: a program registered itself to run when Windows starts - review if you didn't just install it.");
+    }
+    if (watch.errors && cat === 'EVT') {
+      var sev = String(e.severity || '').toLowerCase();
+      if (sev === 'error' || sev === 'critical' || act === 'ERROR' || act === 'CRITICAL') {
+        reasons.push('Repeated System Errors: this is a Windows error / critical event.');
+      }
+    }
+    if (watch.custom.length) {
+      var hay = [e.timestamp, cat, e.action, e.severity, e.detail, e.plain_english].map(function (x) { return String(x || ''); }).join(' ').toLowerCase();
+      watch.custom.forEach(function (kw) {
+        if (kw && hay.indexOf(kw.toLowerCase()) >= 0) reasons.push('Matched watch rule: "' + kw + '"');
+      });
+    }
+    return reasons;
+  }
+
+  function dayEvents() {
+    if (lastDayAll && lastData && lastDayAll.date === lastData.date) return lastDayAll.events;
+    return null;
+  }
+
+  function countDayErrors() {
+    var evs = dayEvents();
+    if (!evs) return 0;
+    var n = 0;
+    evs.forEach(function (e) {
+      if (String(e.category || '').toUpperCase() !== 'EVT') return;
+      var sev = String(e.severity || '').toLowerCase();
+      var act = String(e.action || '').toUpperCase();
+      if (sev === 'error' || sev === 'critical' || act === 'ERROR' || act === 'CRITICAL') n++;
+    });
+    return n;
+  }
+
+  function renderWatchUi() {
+    var evs = dayEvents();
+    var matches = 0;
+    if (evs) evs.forEach(function (e) { if (matchReasons(e).length) matches++; });
+    $('watchCount').textContent = evs ? matches.toLocaleString() : '...';
+    var active = (watch.startup ? 1 : 0) + (watch.errors ? 1 : 0) + watch.custom.length;
+    $('watchSummary').textContent = '(' + active + ' rule' + (active === 1 ? '' : 's') + ' active' + (evs ? ', ' + matches + ' match' + (matches === 1 ? '' : 'es') + ' on this day' : '') + ')';
+    var errs = countDayErrors();
+    var banner = $('errorBanner');
+    if (watch.errors && errs >= 3) {
+      banner.style.display = '';
+      banner.textContent = 'Repeated Windows errors detected: ' + errs + ' error/critical [EVT] events on ' + lastData.date + ' - click to filter errors.';
+    } else {
+      banner.style.display = 'none';
+    }
+  }
+
+  function renderChips() {
+    var box = $('watchChips');
+    box.innerHTML = '';
+    if (!watch.custom.length) {
+      box.innerHTML = '<span class="meta" style="margin-left:0">No custom watches yet.</span>';
+      return;
+    }
+    watch.custom.forEach(function (kw, i) {
+      var c = document.createElement('span');
+      c.className = 'chip';
+      var t = document.createElement('span');
+      t.textContent = kw;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'x';
+      b.title = 'Remove this watch';
+      b.setAttribute('data-i', i);
+      b.addEventListener('click', function () {
+        watch.custom.splice(Number(b.getAttribute('data-i')), 1);
+        saveWatch(); renderChips(); refreshWatch();
+      });
+      c.appendChild(t); c.appendChild(b);
+      box.appendChild(c);
+    });
+  }
+
+  function addWatch() {
+    var v = ($('watchInput').value || '').trim();
+    if (!v) return;
+    var exists = watch.custom.some(function (k) { return k.toLowerCase() === v.toLowerCase(); });
+    if (!exists) watch.custom.push(v);
+    $('watchInput').value = '';
+    saveWatch(); renderChips(); refreshWatch();
+  }
+
+  function loadDayAll(force) {
+    if (!lastData || dayAllLoading) return;
+    var d = lastData.date;
+    if (!force && lastDayAll && lastDayAll.date === d && (Date.now() - lastDayAll.at) < 5000) return;
+    dayAllLoading = true;
+    fetch('/api/events?limit=5000&category=ALL&date=' + encodeURIComponent(d), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var evs = data.events || [];
+        if (!Array.isArray(evs)) evs = [evs];
+        lastDayAll = { date: data.date, events: evs, at: Date.now() };
+        dayAllLoading = false;
+        renderWatchUi();
+        if (state.category === 'WATCHLIST' && lastData) renderEvents(lastData);
+      })
+      .catch(function () { dayAllLoading = false; });
+  }
+
+  function refreshWatch() {
+    renderWatchUi();
+    if (lastData) renderEvents(lastData);
+  }
+
+  // Events to show for the current view (applies the Watchlist filter client-side).
+  function viewEvents(data) {
+    var events = data.events || [];
+    if (!Array.isArray(events)) events = [events];
+    if (state.category !== 'WATCHLIST') return events;
+    var evs = dayEvents();
+    var src = evs || events;
+    var q = (state.q || '').trim().toLowerCase();
+    return src.filter(function (e) {
+      if (!matchReasons(e).length) return false;
+      if (q) {
+        var hay = [e.timestamp, e.category, e.action, e.severity, e.detail, e.plain_english].map(function (x) { return String(x || ''); }).join(' ').toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+  }
+
   function renderEvents(data) {
     var tbody = $('rows');
-    var events = data.events || [];
+    if (!data._keep) lastData = data;
+    var events = data._keep ? (data.events || []) : viewEvents(data);
     if (!Array.isArray(events)) events = [events];
     currentEvents = events;
     var html = '';
@@ -300,12 +512,13 @@
       var sev = String(e.severity || '').toLowerCase();
       var key = eventKey(e);
       var isOpen = state.debug && openRaw[key];
-      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + '" data-idx="' + idx + '">' +
+      var reasons = matchReasons(e);
+      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + (reasons.length ? ' watchhit' : '') + '" data-idx="' + idx + '">' +
         '<td class="time" title="' + esc(e.timestamp) + '">' + esc(fmtTime(e.timestamp)) + '</td>' +
-        '<td><span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span></td>' +
+        '<td><span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span>' + (reasons.length ? '<span class="wtag" title="' + esc(reasons.join(' ')) + '">WATCH</span>' : '') + '</td>' +
         '<td><span class="a-badge">' + esc(e.action) + '</span><span class="sev ' + esc(sev) + '">' + esc(sev) + '</span></td>' +
         '<td class="detail">' + esc(e.detail) + '</td>' +
-        '<td class="plain">' + esc(e.plain_english) + '</td>' +
+        '<td class="plain">' + esc(e.plain_english) + reasons.map(function (r) { return '<div class="wreason">' + esc(r) + '</div>'; }).join('') + '</td>' +
         '</tr>';
       if (isOpen) {
         var raw = '';
@@ -319,17 +532,22 @@
       empty.style.display = 'block';
       empty.textContent = (data.total_day === 0)
         ? 'No events logged for ' + data.date + ' yet. Start SysWatch and events will appear here automatically.'
-        : 'No events match this filter.';
+        : (state.category === 'WATCHLIST' ? 'No events on this day match your Watchlist & Alert Rules.' : 'No events match this filter.');
     } else {
       empty.style.display = 'none';
     }
     if (data._keep) return;
+    renderWatchUi();
     var c = data.counts || {};
     $('totalEvents').textContent = (c.ALL || 0).toLocaleString();
     $('alertCount').textContent = (c.ALERTS || 0).toLocaleString();
     $('severeCount').textContent = (data.critical_count || 0) + ' critical/error';
     $('dayLabel').textContent = (data.date === data.today) ? 'today' : data.date;
-    $('shownInfo').textContent = 'showing ' + events.length + ' of ' + (data.total_matching || 0) + ' matching';
+    if (state.category === 'WATCHLIST') {
+      $('shownInfo').textContent = 'showing ' + events.length + ' watchlist match' + (events.length === 1 ? '' : 'es');
+    } else {
+      $('shownInfo').textContent = 'showing ' + events.length + ' of ' + (data.total_matching || 0) + ' matching';
+    }
     updateDates(data.dates, data.today);
   }
 
@@ -346,6 +564,17 @@
     var logs = s.today_logs || {};
     $('logSize').textContent = fmtBytes(logs.total_bytes);
     $('logSize').title = 'JSONL ' + fmtBytes(logs.jsonl_bytes) + ' + CSV ' + fmtBytes(logs.csv_bytes);
+    // v5: Auto-Start pill and run mode.
+    var ap = $('autoStartPill');
+    if (s.auto_start_enabled === true) {
+      ap.className = 'pill small ason'; ap.textContent = 'Auto-Start: ON';
+    } else if (s.auto_start_enabled === false) {
+      ap.className = 'pill small asoff'; ap.textContent = 'Auto-Start: OFF';
+    } else {
+      ap.className = 'pill small unknown'; ap.textContent = 'Auto-Start: ?';
+    }
+    var mode = s.run_mode || (s.status && s.status.mode) || '';
+    $('runMode').textContent = mode ? (mode === 'background' ? 'background logger (no window)' : mode + ' mode') : '';
   }
 
   // ---------- Debug Mode (dashboard) ----------
@@ -427,6 +656,7 @@
     ]).then(function (res) {
       renderEvents(res[0]);
       renderStatus(res[1]);
+      loadDayAll(false);
       $('connInfo').textContent = 'updated ' + new Date().toLocaleTimeString();
       $('connInfo').className = 'meta';
     }).catch(function () {
@@ -482,6 +712,73 @@
     $('refreshInfo').textContent = state.paused ? 'paused' : 'live - refreshes every 1.5 s';
     if (!state.paused) load();
   });
+
+
+  // ---------- v5: Export Filtered Report ----------
+  function csvField(v) {
+    v = (v === null || v === undefined) ? '' : String(v);
+    if (/[",\r\n]/.test(v) || v !== v.trim()) return '"' + v.replace(/"/g, '""') + '"';
+    return v;
+  }
+  function downloadBlob(text, name, type) {
+    var blob = new Blob([text], { type: type });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+  }
+  function exportReport(fmt) {
+    var date = (lastData && lastData.date) || state.date || todayStr();
+    if (state.category === 'WATCHLIST') {
+      // Watchlist rules live in this browser, so export exactly the rows shown.
+      var rows = currentEvents || [];
+      var text, type;
+      if (fmt === 'csv') {
+        text = 'timestamp,category,action,severity,detail,plain_english,watch_reason\r\n';
+        rows.forEach(function (e) {
+          text += [e.timestamp, e.category, e.action, e.severity, e.detail, e.plain_english, matchReasons(e).join(' ')].map(csvField).join(',') + '\r\n';
+        });
+        type = 'text/csv;charset=utf-8';
+      } else {
+        text = JSON.stringify({ report: 'SysWatch watchlist report', date: date, category: 'WATCHLIST', query: state.q,
+          exported: rows.length, events: rows.map(function (e) { var c = {}; for (var k in e) c[k] = e[k]; c.watch_reason = matchReasons(e).join(' '); return c; }) }, null, 2);
+        type = 'application/json;charset=utf-8';
+      }
+      downloadBlob(text, 'syswatch-report-' + date + '.' + fmt, type);
+      return;
+    }
+    var url = '/api/export?format=' + fmt + '&date=' + encodeURIComponent(date) +
+      '&category=' + encodeURIComponent(state.category) + '&q=' + encodeURIComponent(state.q) +
+      '&alerts_only=' + (state.category === 'ALERTS' ? '1' : '0');
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'syswatch-report-' + date + '.' + fmt;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { document.body.removeChild(a); }, 500);
+  }
+  $('exportCsvBtn').addEventListener('click', function () { exportReport('csv'); });
+  $('exportJsonBtn').addEventListener('click', function () { exportReport('json'); });
+
+  // Watchlist controls
+  $('ruleStartup').checked = watch.startup;
+  $('ruleErrors').checked = watch.errors;
+  $('watchPanel').open = watch.open;
+  $('watchPanel').addEventListener('toggle', function () { watch.open = $('watchPanel').open; saveWatch(); });
+  $('ruleStartup').addEventListener('change', function () { watch.startup = $('ruleStartup').checked; saveWatch(); refreshWatch(); });
+  $('ruleErrors').addEventListener('change', function () { watch.errors = $('ruleErrors').checked; saveWatch(); refreshWatch(); });
+  $('watchAddBtn').addEventListener('click', addWatch);
+  $('watchInput').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); addWatch(); } });
+  function filterErrors() {
+    state.category = 'EVT';
+    state.q = '';
+    $('search').value = '';
+    Array.prototype.forEach.call(document.querySelectorAll('.cat'), function (b) { b.classList.toggle('active', b.getAttribute('data-cat') === 'EVT'); });
+    var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
+  }
+  $('errorBanner').addEventListener('click', filterErrors);
+  $('errorBanner').addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); filterErrors(); } });
+  renderChips();
 
   applyDebugUi();
   load();

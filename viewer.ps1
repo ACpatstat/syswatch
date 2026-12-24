@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v4 live web dashboard server (read-only, localhost only).
+    SysWatch v5 live web dashboard server (read-only, localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -13,6 +13,9 @@
       GET /api/debug     Debug Mode info: the "debug" section of status.json and
                          the last lines of today's logs\syswatch-debug-YYYY-MM-DD.log
                          ?limit=100 (1-2000)
+      GET /api/export  v5: download the filtered events of one day as a file
+                         ?format=csv|json&date=YYYY-MM-DD&category=ALL&q=...&alerts_only=0|1
+                         (same filters as /api/events, up to 50,000 events)
 
     Safety:
       - Listens ONLY on 127.0.0.1 (this computer). Other computers cannot connect.
@@ -45,7 +48,7 @@ param(
     [switch]$OpenBrowser
 )
 
-$script:Version = 'v4'
+$script:Version = 'v5'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -131,8 +134,10 @@ function Get-QueryValue {
     return [string]$v
 }
 
-function Get-EventsResponse {
-    param($Query)
+# Load and filter one day's events exactly like the dashboard list.
+# Used by /api/events and (v5) /api/export. Newest first.
+function Get-FilteredDay {
+    param($Query, [int]$MaxLimit)
     $today = (Get-Date).ToString('yyyy-MM-dd')
     $date = Get-QueryValue $Query 'date' $today
     if (-not $date -or $date -notmatch '^\d{4}-\d{2}-\d{2}$') { $date = $today }
@@ -142,11 +147,13 @@ function Get-EventsResponse {
     $parsedLimit = 0
     if ([int]::TryParse($limitText, [ref]$parsedLimit)) { $limit = $parsedLimit }
     if ($limit -lt 1) { $limit = 1 }
-    if ($limit -gt 5000) { $limit = 5000 }
+    if ($limit -gt $MaxLimit) { $limit = $MaxLimit }
 
     $category = (Get-QueryValue $Query 'category' 'ALL').Trim().ToUpperInvariant()
     if (-not $category) { $category = 'ALL' }
     $q = (Get-QueryValue $Query 'q' '').Trim().ToLowerInvariant()
+    $alertsOnlyText = (Get-QueryValue $Query 'alerts_only' '0').Trim().ToLowerInvariant()
+    $alertsOnly = ($alertsOnlyText -eq '1' -or $alertsOnlyText -eq 'true' -or $alertsOnlyText -eq 'yes')
 
     $all = Read-DayEvents $date
 
@@ -169,9 +176,10 @@ function Get-EventsResponse {
     for ($i = $all.Count - 1; $i -ge 0; $i--) {
         $e = $all[$i]
         $c = ([string]$e.category).ToUpperInvariant()
+        if ($alertsOnly -and $c -ne 'REG' -and $c -ne 'EVT') { continue }
         if ($category -eq 'ALERTS' -or $category -eq 'ALERTS ONLY') {
             if ($c -ne 'REG' -and $c -ne 'EVT') { continue }
-        } elseif ($category -ne 'ALL') {
+        } elseif ($category -ne 'ALL' -and $category -ne 'WATCHLIST') {
             if ($c -ne $category) { continue }
         }
         if ($q) {
@@ -181,6 +189,17 @@ function Get-EventsResponse {
         }
         [void]$matched.Add($e)
     }
+    return [ordered]@{
+        date = $date; today = $today; limit = $limit; category = $category; query = $q
+        alerts_only = $alertsOnly; all = $all; matched = $matched; counts = $counts; critical = $critical
+    }
+}
+
+function Get-EventsResponse {
+    param($Query)
+    $f = Get-FilteredDay $Query 5000
+    $date = $f.date; $today = $f.today; $limit = $f.limit; $category = $f.category; $q = $f.query
+    $all = $f.all; $matched = $f.matched; $counts = $f.counts; $critical = $f.critical
     $events = @($matched | Select-Object -First $limit)
 
     return [ordered]@{
@@ -200,12 +219,97 @@ function Get-EventsResponse {
     }
 }
 
+# v5: turn one value into a safe CSV field.
+function ConvertTo-CsvField {
+    param($Value)
+    if ($null -eq $Value) { return '' }
+    # PowerShell 7 turns ISO timestamps into [datetime]; keep the original ISO text.
+    if ($Value -is [datetime]) {
+        $Value = ([datetimeoffset]$Value).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+    }
+    $v = [string]$Value
+    if ($v.IndexOfAny([char[]]@(',' , '"', "`r", "`n")) -ge 0 -or $v -ne $v.Trim()) {
+        return '"' + $v.Replace('"', '""') + '"'
+    }
+    return $v
+}
+
+# v5: GET /api/export - download the filtered events of one day.
+function Send-Export {
+    param($Context, $Query)
+    $format = (Get-QueryValue $Query 'format' 'csv').Trim().ToLowerInvariant()
+    if ($format -ne 'csv' -and $format -ne 'json') {
+        Send-Text $Context 400 'Unknown format. Use format=csv or format=json.'
+        return
+    }
+    # Exports always allow up to 50,000 events unless a smaller limit is asked for.
+    $q2 = @{}
+    foreach ($k in $Query.AllKeys) { if ($k) { $q2[$k] = $Query[$k] } }
+    if (-not $q2.ContainsKey('limit')) { $q2['limit'] = '50000' }
+    $f = Get-FilteredDay $q2 50000
+    $events = @($f.matched | Select-Object -First $f.limit)
+    $name = 'syswatch-report-' + $f.date + '.' + $format
+
+    if ($format -eq 'csv') {
+        $sb = New-Object System.Text.StringBuilder
+        [void]$sb.Append('timestamp,category,action,severity,detail,plain_english' + "`r`n")
+        foreach ($e in $events) {
+            $fields = @($e.timestamp, $e.category, $e.action, $e.severity, $e.detail, $e.plain_english)
+            [void]$sb.Append((($fields | ForEach-Object { ConvertTo-CsvField $_ }) -join ','))
+            [void]$sb.Append("`r`n")
+        }
+        $bytes = $Utf8.GetBytes($sb.ToString())
+        $type = 'text/csv; charset=utf-8'
+    } else {
+        $items = New-Object System.Collections.ArrayList
+        foreach ($e in $events) { [void]$items.Add((ConvertTo-Json -InputObject $e -Depth 4 -Compress)) }
+        $report = [ordered]@{
+            report       = 'SysWatch filtered report'
+            version      = $script:Version
+            date         = $f.date
+            category     = $f.category
+            query        = $f.query
+            alerts_only  = [bool]$f.alerts_only
+            total_day    = $f.all.Count
+            exported     = $events.Count
+            generated_at = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+        }
+        $head = (ConvertTo-Json -InputObject $report -Depth 3).TrimEnd()
+        $head = $head.Substring(0, $head.LastIndexOf('}')).TrimEnd()
+        $json = $head + ',' + "`n" + '    "events": [' + (($items.ToArray()) -join ',') + ']' + "`n" + '}' + "`n"
+        $bytes = $Utf8.GetBytes($json)
+        $type = 'application/json; charset=utf-8'
+    }
+    try { $Context.Response.Headers['Content-Disposition'] = 'attachment; filename="' + $name + '"' } catch { }
+    Send-Response $Context 200 $type $bytes
+}
+
 function Get-FileSize {
     param([string]$File)
     try {
         if (Test-Path -LiteralPath $File -PathType Leaf) { return [long](New-Object System.IO.FileInfo $File).Length }
     } catch { }
     return [long]0
+}
+
+# v5: is the Auto-Start shortcut in this user's Startup folder?
+function Get-StartupFolder {
+    $dir = ''
+    try { $dir = [Environment]::GetFolderPath('Startup') } catch { $dir = '' }
+    if (-not $dir -and $env:APPDATA) {
+        $dir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
+    }
+    return $dir
+}
+
+function Test-AutoStartEnabled {
+    try {
+        $dir = Get-StartupFolder
+        if (-not $dir) { return $false }
+        return [bool](Test-Path -LiteralPath (Join-Path $dir 'SysWatch-Background.lnk') -PathType Leaf)
+    } catch {
+        return $false
+    }
 }
 
 function Get-StatusResponse {
@@ -217,9 +321,14 @@ function Get-StatusResponse {
     $status = Read-JsonFile (Join-Path $StatePath 'status.json')
     $running = $false
     if ($status -and $status.PSObject.Properties['running']) { $running = [bool]$status.running }
+    # v5: how SysWatch is running (background / terminal) and Auto-Start.
+    $runMode = ''
+    if ($status -and $status.PSObject.Properties['mode']) { $runMode = [string]$status.mode }
     return [ordered]@{
         viewer_version = $script:Version
         running        = $running
+        run_mode       = $runMode
+        auto_start_enabled = (Test-AutoStartEnabled)
         status         = $status
         latest_alert   = (Read-JsonFile (Join-Path $StatePath 'latest-alert.json'))
         today          = $today
@@ -335,6 +444,10 @@ function Handle-Request {
     }
     if ($path -eq '/api/status') {
         Send-Json $Context 200 (Get-StatusResponse)
+        return
+    }
+    if ($path -eq '/api/export') {
+        Send-Export $Context $req.QueryString
         return
     }
     if ($path -eq '/api/debug') {
