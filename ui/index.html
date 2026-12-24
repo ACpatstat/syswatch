@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SysWatch v4 - Live Log Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
+    --text: #d7e2ec; --muted: #7f93a6; --accent: #3ddc97;
+    --file: #38c6f4; --proc: #4ade80; --net: #d68cff; --svc: #facc15;
+    --reg: #ff5d5d; --evt: #fb923c; --warn: #fbbf24; --crit: #ff4d4f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Cascadia Mono", "Consolas", "Menlo", "DejaVu Sans Mono", monospace;
+    font-size: 14px;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    padding: 14px 20px; border-bottom: 1px solid var(--line); background: #0d131a;
+  }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: 1px; }
+  header h1 span { color: var(--accent); }
+  header .sub { color: var(--muted); font-size: 12px; margin-top: 3px; }
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button, select, input {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 7px 12px; font: inherit; font-size: 13px;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.paused { background: #3a2a10; border-color: var(--warn); color: var(--warn); }
+  main { padding: 16px 20px 40px; }
+  .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .card .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+  .card .value { font-size: 24px; margin-top: 6px; font-weight: bold; }
+  .pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: bold; }
+  .pill.run { background: #0f3b2a; color: #4ade80; border: 1px solid #1f7a55; }
+  .pill.stop { background: #3b1416; color: #ff7b7b; border: 1px solid #7a2a2e; }
+  .pill.unknown { background: #2a2f36; color: var(--muted); border: 1px solid var(--line); }
+  .filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .cat {
+    border-radius: 999px; padding: 6px 14px; font-weight: bold; font-size: 12px; letter-spacing: .5px;
+  }
+  .cat.active { outline: 2px solid var(--accent); background: #14302a; }
+  .cat[data-cat="FILE"] { color: var(--file); }
+  .cat[data-cat="PROC"] { color: var(--proc); }
+  .cat[data-cat="NET"] { color: var(--net); }
+  .cat[data-cat="SVC"] { color: var(--svc); }
+  .cat[data-cat="REG"] { color: var(--reg); }
+  .cat[data-cat="EVT"] { color: var(--evt); }
+  .cat[data-cat="ALERTS"] { color: var(--crit); }
+  #search { flex: 1 1 240px; min-width: 200px; }
+  .meta { color: var(--muted); font-size: 12px; margin-left: auto; }
+  .tablewrap { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: auto; max-height: 68vh; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    position: sticky; top: 0; background: #0f1720; color: var(--muted); text-align: left;
+    font-size: 11px; text-transform: uppercase; letter-spacing: 1px; padding: 9px 10px; border-bottom: 1px solid var(--line);
+  }
+  td { padding: 7px 10px; border-bottom: 1px solid #1a2531; vertical-align: top; }
+  tr:hover td { background: #14202c; }
+  td.time { color: var(--muted); white-space: nowrap; }
+  td.detail { color: #c3d1dd; word-break: break-all; max-width: 460px; }
+  td.plain { color: #e6eef5; min-width: 280px; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 4px; font-weight: bold; font-size: 12px; border: 1px solid transparent; white-space: nowrap; }
+  .b-FILE { color: var(--file); border-color: #1d5a70; background: #0d2530; }
+  .b-PROC { color: var(--proc); border-color: #1f6b3f; background: #0e2618; }
+  .b-NET  { color: var(--net);  border-color: #5b3a78; background: #221533; }
+  .b-SVC  { color: var(--svc);  border-color: #6b5a12; background: #2a2408; }
+  .b-REG  { color: var(--reg);  border-color: #7a2a2e; background: #2e1012; }
+  .b-EVT  { color: var(--evt);  border-color: #7a4a1a; background: #2c1c0b; }
+  .a-badge { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 12px; background: #1b2733; color: #d7e2ec; white-space: nowrap; }
+  tr.sev-critical td.plain, tr.sev-error td.plain { border-left: 3px solid var(--crit); }
+  tr.sev-warning td.plain { border-left: 3px solid var(--warn); }
+  .sev { font-size: 11px; color: var(--muted); margin-left: 6px; }
+  .sev.critical, .sev.error { color: var(--crit); }
+  .sev.warning { color: var(--warn); }
+  .empty { padding: 30px; text-align: center; color: var(--muted); }
+  details.help { margin-top: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; }
+  details.help summary { cursor: pointer; font-weight: bold; color: var(--accent); padding: 4px 0; }
+  .helpgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; margin: 12px 0; }
+  .helpcard { background: var(--panel2); border-radius: 8px; padding: 10px 14px; border-left: 4px solid var(--line); }
+  .helpcard h3 { margin: 0 0 6px; font-size: 14px; }
+  .helpcard p { margin: 4px 0; color: #c3d1dd; line-height: 1.45; }
+  .helpcard .watch { color: var(--warn); }
+  .h-REG { border-left-color: var(--reg); } .h-REG h3 { color: var(--reg); }
+  .h-EVT { border-left-color: var(--evt); } .h-EVT h3 { color: var(--evt); }
+  .h-NET { border-left-color: var(--net); } .h-NET h3 { color: var(--net); }
+  .h-PROC { border-left-color: var(--proc); } .h-PROC h3 { color: var(--proc); }
+  .h-SVC { border-left-color: var(--svc); } .h-SVC h3 { color: var(--svc); }
+  .h-FILE { border-left-color: var(--file); } .h-FILE h3 { color: var(--file); }
+  footer { color: var(--muted); font-size: 12px; margin-top: 14px; }
+  .offline { color: var(--crit); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1><span>&gt;_</span> SysWatch v4 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
+  </div>
+  <div class="controls">
+    <label for="date" style="color:var(--muted);font-size:12px">Day:</label>
+    <select id="date" title="Choose which day's log to view"></select>
+    <button id="pauseBtn" title="Pause the live refresh">Pause</button>
+    <span id="refreshInfo" class="meta">live - refreshes every 1.5 s</span>
+  </div>
+</header>
+<main>
+  <section class="strip">
+    <div class="card"><div class="label">SysWatch</div><div class="value"><span id="runPill" class="pill unknown">checking...</span></div></div>
+    <div class="card"><div class="label">Total events (<span id="dayLabel">today</span>)</div><div class="value" id="totalEvents">0</div></div>
+    <div class="card"><div class="label">Critical alerts (REG + EVT)</div><div class="value" id="alertCount" style="color:var(--evt)">0</div><div class="meta" id="severeCount" style="margin:4px 0 0"></div></div>
+    <div class="card"><div class="label">Current log size</div><div class="value" id="logSize">-</div><div class="meta" id="connInfo" style="margin:4px 0 0"></div></div>
+  </section>
+
+  <section class="filters">
+    <button class="cat active" data-cat="ALL">ALL</button>
+    <button class="cat" data-cat="FILE">FILE</button>
+    <button class="cat" data-cat="PROC">PROC</button>
+    <button class="cat" data-cat="NET">NET</button>
+    <button class="cat" data-cat="SVC">SVC</button>
+    <button class="cat" data-cat="REG">REG</button>
+    <button class="cat" data-cat="EVT">EVT</button>
+    <button class="cat" data-cat="ALERTS">ALERTS ONLY</button>
+    <input id="search" type="search" placeholder="Search... (e.g. chrome, deleted, startup)" autocomplete="off">
+    <span class="meta" id="shownInfo"></span>
+  </section>
+
+  <div class="tablewrap">
+    <table>
+      <thead><tr>
+        <th>Time</th><th>Category</th><th>Action</th><th>Detail</th><th>Plain English - what this means</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="emptyMsg">Loading...</div>
+  </div>
+
+  <details class="help">
+    <summary>What do these alerts mean? (beginner guide)</summary>
+    <div class="helpgrid">
+      <div class="helpcard h-REG">
+        <h3>[REG] Startup / auto-run changes</h3>
+        <p>Programs can register themselves to start automatically when Windows starts. This checks the startup lists in the registry (Run / RunOnce) and your Startup folder.</p>
+        <p><b>REG-ADD</b> = something was added. <b>REG-CHG</b> = an entry changed. <b>REG-DEL</b> = an entry was removed.</p>
+        <p class="watch">Watch out for: a REG-ADD you don't recognize. Malware likes to start itself this way. If you just installed or updated a program, it is usually that program.</p>
+      </div>
+      <div class="helpcard h-EVT">
+        <h3>[EVT] Windows event log</h3>
+        <p>Windows keeps a diary of problems and important events. SysWatch shows new warnings, errors, critical problems, and important install/service events.</p>
+        <p><b>CRIT</b> = serious failure. <b>ERROR</b> = something failed. <b>WARN</b> = maybe a problem. <b>INFO</b> = important install/service event. <b>TEST-ALERT</b> = only a test.</p>
+        <p class="watch">Watch out for: the same error repeating many times, crashes, disk errors, or unexpected shutdowns (Kernel-Power 41).</p>
+      </div>
+      <div class="helpcard h-NET">
+        <h3>[NET] Network connections</h3>
+        <p>Shows TCP network connections that programs open or close, with the program name and addresses.</p>
+        <p><b>CONNECT</b> = a program connected to another computer. <b>LISTEN</b> = a program is waiting for incoming connections on a port. <b>CLOSED</b> = the connection ended.</p>
+        <p class="watch">Watch out for: unknown programs connecting to strange addresses, or a program suddenly listening on a new port.</p>
+      </div>
+      <div class="helpcard h-PROC">
+        <h3>[PROC] Programs starting and stopping</h3>
+        <p>Every time a program (process) starts or stops, it is listed with its name and PID (a number Windows gives each running program).</p>
+        <p><b>STARTED</b> = began running. <b>STOPPED</b> = closed or ended.</p>
+        <p class="watch">Watch out for: programs you don't recognize starting on their own, especially right after opening a download or email attachment.</p>
+      </div>
+      <div class="helpcard h-SVC">
+        <h3>[SVC] Windows services</h3>
+        <p>Services are background programs that Windows runs without a window, like printing, updates, or audio.</p>
+        <p><b>SVC-CHG</b> = a service started, stopped, was installed, or was removed.</p>
+        <p class="watch">Watch out for: new services you did not install, or important services stopping unexpectedly.</p>
+      </div>
+      <div class="helpcard h-FILE">
+        <h3>[FILE] File changes</h3>
+        <p>Files and folders in your user folder that are created, changed, deleted, or renamed.</p>
+        <p><b>CREATED</b>, <b>MODIFIED</b>, <b>DELETED</b>, <b>RENAMED</b> (old name -&gt; new name).</p>
+        <p class="watch">Watch out for: lots of files being renamed or deleted quickly (can be a sign of ransomware), or files appearing in places you didn't expect.</p>
+      </div>
+    </div>
+    <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
+  </details>
+
+  <footer>SysWatch v4 dashboard &middot; read-only &middot; served by viewer.ps1 on this computer only &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl and .csv</footer>
+</main>
+
+<script>
+(function () {
+  var state = { category: 'ALL', q: '', date: '', paused: false, followToday: true };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function esc(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(2) + ' MB';
+  }
+  function fmtTime(ts) {
+    var m = /T(\d{2}:\d{2}:\d{2})/.exec(ts || '');
+    return m ? m[1] : (ts || '');
+  }
+  function todayStr() {
+    var d = new Date();
+    var p = function (x) { return (x < 10 ? '0' : '') + x; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+
+  function updateDates(dates, today) {
+    var sel = $('date');
+    var list = (dates || []).slice();
+    if (list.indexOf(today) < 0) list.unshift(today);
+    var current = state.followToday ? today : state.date;
+    if (current && list.indexOf(current) < 0) list.push(current);
+    var key = list.join(',');
+    if (sel.getAttribute('data-key') !== key) {
+      sel.innerHTML = '';
+      list.forEach(function (d) {
+        var o = document.createElement('option');
+        o.value = d;
+        o.textContent = d + (d === today ? ' (today)' : '');
+        sel.appendChild(o);
+      });
+      sel.setAttribute('data-key', key);
+    }
+    sel.value = current;
+    state.date = current;
+  }
+
+  function renderEvents(data) {
+    var tbody = $('rows');
+    var events = data.events || [];
+    if (!Array.isArray(events)) events = [events];
+    var html = '';
+    events.forEach(function (e) {
+      var cat = String(e.category || '').toUpperCase();
+      var sev = String(e.severity || '').toLowerCase();
+      html += '<tr class="sev-' + esc(sev) + '">' +
+        '<td class="time" title="' + esc(e.timestamp) + '">' + esc(fmtTime(e.timestamp)) + '</td>' +
+        '<td><span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span></td>' +
+        '<td><span class="a-badge">' + esc(e.action) + '</span><span class="sev ' + esc(sev) + '">' + esc(sev) + '</span></td>' +
+        '<td class="detail">' + esc(e.detail) + '</td>' +
+        '<td class="plain">' + esc(e.plain_english) + '</td>' +
+        '</tr>';
+    });
+    tbody.innerHTML = html;
+    var empty = $('emptyMsg');
+    if (events.length === 0) {
+      empty.style.display = 'block';
+      empty.textContent = (data.total_day === 0)
+        ? 'No events logged for ' + data.date + ' yet. Start SysWatch and events will appear here automatically.'
+        : 'No events match this filter.';
+    } else {
+      empty.style.display = 'none';
+    }
+    var c = data.counts || {};
+    $('totalEvents').textContent = (c.ALL || 0).toLocaleString();
+    $('alertCount').textContent = (c.ALERTS || 0).toLocaleString();
+    $('severeCount').textContent = (data.critical_count || 0) + ' critical/error';
+    $('dayLabel').textContent = (data.date === data.today) ? 'today' : data.date;
+    $('shownInfo').textContent = 'showing ' + events.length + ' of ' + (data.total_matching || 0) + ' matching';
+    updateDates(data.dates, data.today);
+  }
+
+  function renderStatus(s) {
+    var pill = $('runPill');
+    if (s.status === null || s.status === undefined) {
+      pill.className = 'pill unknown';
+      pill.textContent = s.running ? 'Running' : 'Not started yet';
+    } else if (s.running) {
+      pill.className = 'pill run'; pill.textContent = 'Running';
+    } else {
+      pill.className = 'pill stop'; pill.textContent = 'Stopped';
+    }
+    var logs = s.today_logs || {};
+    $('logSize').textContent = fmtBytes(logs.total_bytes);
+    $('logSize').title = 'JSONL ' + fmtBytes(logs.jsonl_bytes) + ' + CSV ' + fmtBytes(logs.csv_bytes);
+  }
+
+  function load() {
+    if (state.paused) return;
+    var params = 'limit=300&category=' + encodeURIComponent(state.category) +
+      '&q=' + encodeURIComponent(state.q);
+    if (!state.followToday && state.date) params += '&date=' + encodeURIComponent(state.date);
+    Promise.all([
+      fetch('/api/events?' + params, { cache: 'no-store' }).then(function (r) { return r.json(); }),
+      fetch('/api/status', { cache: 'no-store' }).then(function (r) { return r.json(); })
+    ]).then(function (res) {
+      renderEvents(res[0]);
+      renderStatus(res[1]);
+      $('connInfo').textContent = 'updated ' + new Date().toLocaleTimeString();
+      $('connInfo').className = 'meta';
+    }).catch(function () {
+      $('connInfo').textContent = 'dashboard server not reachable - is viewer.ps1 running?';
+      $('connInfo').className = 'meta offline';
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.cat'), function (btn) {
+    btn.addEventListener('click', function () {
+      state.category = btn.getAttribute('data-cat');
+      Array.prototype.forEach.call(document.querySelectorAll('.cat'), function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
+    });
+  });
+  var searchTimer = null;
+  $('search').addEventListener('input', function () {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () {
+      state.q = $('search').value;
+      var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
+    }, 150);
+  });
+  $('date').addEventListener('change', function () {
+    state.date = $('date').value;
+    state.followToday = (state.date === todayStr());
+    var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
+  });
+  $('pauseBtn').addEventListener('click', function () {
+    state.paused = !state.paused;
+    $('pauseBtn').textContent = state.paused ? 'Resume' : 'Pause';
+    $('pauseBtn').classList.toggle('paused', state.paused);
+    $('refreshInfo').textContent = state.paused ? 'paused' : 'live - refreshes every 1.5 s';
+    if (!state.paused) load();
+  });
+
+  load();
+  setInterval(load, 1500);
+})();
+</script>
+</body>
+</html>

@@ -7,3 +7,4 @@ exports/
 # Windows clutter
 Thumbs.db
 desktop.ini
+logs/

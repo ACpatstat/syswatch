@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-    SysWatch v3 - a live, terminal-style monitor that shows changes on your
-    Windows computer in real time.
+    SysWatch v4 - a live, terminal-style logger that shows and records changes
+    on your Windows computer in real time.
 
 .DESCRIPTION
     Watches six things at once and prints each change as a colored line:
@@ -11,6 +11,16 @@
       [SVC ]  Windows services changing status, installed or removed
       [REG ]  startup / auto-run entries added, changed or removed (registry + Startup folder)
       [EVT ]  new warnings and errors in the Application and System event logs
+
+    New in v4:
+      - Automatic daily logs: EVERY event from all 6 streams is written, as it
+        happens, to <LogDir>\syswatch-YYYY-MM-DD.jsonl and .csv (with a
+        beginner-friendly plain-English explanation). New files start each
+        day at midnight; files older than -RetentionDays are deleted.
+      - Live web dashboard: press W (or run Start-Dashboard.bat) to open
+        http://127.0.0.1:8750/ , a beginner-friendly searchable view of the logs.
+      - Webhook: critical [REG]/[EVT] alerts (and test alerts) are also POSTed
+        to the Lighter OpenRGB app at http://127.0.0.1:8742/api/alert.
 
     New in v3:
       - Critical alerts: every [REG] startup change and every [EVT] warning,
@@ -66,12 +76,33 @@
     (action TEST-ALERT) to the alert hook files, to test another app that
     reads them. The T key does the same while SysWatch is running.
 
+.PARAMETER LogDir
+    Folder for the automatic daily logs (syswatch-YYYY-MM-DD.jsonl/.csv).
+    Default: the "logs" folder next to this script.
+    Relative paths are relative to the script folder.
+
+.PARAMETER RetentionDays
+    Daily log files older than this many days are deleted at startup.
+    Default: 14.
+
+.PARAMETER WebhookUrl
+    Address that receives a POST with each critical alert.
+    Default: http://127.0.0.1:8742/api/alert (the Lighter OpenRGB app).
+
+.PARAMETER DisableWebhook
+    Do not POST critical alerts to -WebhookUrl.
+
+.PARAMETER DashboardPort
+    Port of the local live web dashboard opened with the W key.
+    Default: 8750 (http://127.0.0.1:8750/).
+
 .EXAMPLE
     .\syswatch.ps1
     .\syswatch.ps1 -Path C:\Users\donta\Documents -IncludeAll
     .\syswatch.ps1 -Filter chrome -LogFile C:\Users\donta\syswatch.log
     .\syswatch.ps1 -ExportOnExit
     .\syswatch.ps1 -EmitTestAlert
+    .\syswatch.ps1 -RetentionDays 30 -DisableWebhook
 #>
 [CmdletBinding()]
 param(
@@ -84,7 +115,14 @@ param(
     [string]$StateDir = '',
     [string]$ExportDir = '',
     [switch]$ExportOnExit,
-    [switch]$EmitTestAlert
+    [switch]$EmitTestAlert,
+    [string]$LogDir = '',
+    [ValidateRange(1, 36500)]
+    [int]$RetentionDays = 14,
+    [string]$WebhookUrl = 'http://127.0.0.1:8742/api/alert',
+    [switch]$DisableWebhook,
+    [ValidateRange(1, 65535)]
+    [int]$DashboardPort = 8750
 )
 
 # =====================================================================
@@ -93,7 +131,7 @@ param(
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v3'
+$script:Version = 'v4'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
@@ -263,6 +301,13 @@ function Write-Event {
         ActionColor = (Get-ActionColor $Tag $Action)
     }
 
+    # v4: the automatic daily logs keep every event, even hidden or paused ones.
+    try {
+        Write-DailyLog $Tag $Action $Detail $Time
+    } catch {
+        # A log problem must never stop the monitor.
+    }
+
     # The log keeps every event, even hidden or paused ones.
     if ($script:Logging -and $script:LogPath) {
         try {
@@ -358,6 +403,9 @@ function Show-Header {
     Write-Host '| ' -NoNewline -ForegroundColor DarkCyan
     Write-Host 'v3 keys:  E export critical alerts (JSON + CSV)   T write test alert to hook'.PadRight($inner - 1) -NoNewline -ForegroundColor DarkGray
     Write-Host '|' -ForegroundColor DarkCyan
+    Write-Host '| ' -NoNewline -ForegroundColor DarkCyan
+    Write-Host ('v4 keys:  W open live web dashboard   Auto-log: ' + (Limit-Text $script:DailyLogDir 40)).PadRight($inner - 1) -NoNewline -ForegroundColor DarkGray
+    Write-Host '|' -ForegroundColor DarkCyan
     Write-Host $bar -ForegroundColor DarkCyan
 }
 
@@ -374,7 +422,8 @@ function Show-Help {
         'L            Start/stop logging to a file in the script folder',
         'C            Clear the screen and redraw the header',
         'E            Export critical [REG]/[EVT] alerts to JSON + CSV',
-        'T            Write a TEST-ALERT to the alert hook files (test OpenRGB etc.)',
+        'T            Write a TEST-ALERT to the alert hook + POST it to Lighter',
+        'W            Open the live web dashboard in your browser (port 8750)',
         'Q or Ctrl+C  Quit cleanly'
     )
     Write-Host ''
@@ -409,6 +458,9 @@ function Show-Summary {
     [void]$rows.Add('Critical alerts: ' + $script:Alerts.Count + '   (REG + EVT; export with E)')
     [void]$rows.Add('By category   : ' + $countLine.TrimEnd())
     if ($script:Logging -and $script:LogPath) { [void]$rows.Add('Log file      : ' + $script:LogPath) }
+    if ($script:DailyLogOk) {
+        [void]$rows.Add('Daily logs    : ' + $script:DailyLogDir + '  (' + $script:DailyLogCount + ' events written this session)')
+    }
 
     [void]$rows.Add('')
     [void]$rows.Add('Top folders by file changes:')
@@ -1043,6 +1095,7 @@ function Read-Hotkeys {
                 }
                 'E' { Export-Alerts }
                 'T' { Send-TestAlert }
+                'W' { Open-Dashboard }
                 'Q' {
                     $script:Quit = $true
                 }
@@ -1258,6 +1311,7 @@ function Register-CriticalAlert {
     $alert = New-Alert $Tag (Get-AlertSeverity $Tag $Action) $Action $Detail $Time
     [void]$script:Alerts.Add($alert)
     Write-AlertHook $alert
+    Send-AlertWebhook $alert
 }
 
 # T hotkey (or -EmitTestAlert): write a clearly labeled fake alert so the
@@ -1271,6 +1325,9 @@ function Send-TestAlert {
     $alert = New-Alert 'EVT' 'warning' 'TEST-ALERT' 'TEST ALERT from SysWatch - synthetic alert for testing the alert hook (not a real event)' $now
     [void]$script:Alerts.Add($alert)
     Write-AlertHook $alert
+    Send-AlertWebhook $alert
+    # v4: keep the test alert in the automatic daily log too.
+    try { Write-DailyLog 'EVT' 'TEST-ALERT' $alert.detail $now } catch { }
     if ($script:HookOk) {
         Write-Notice ('Test alert ' + $alert.alert_id + ' written -> ' + $script:LatestFile) 'Yellow'
     } else {
@@ -1331,6 +1388,349 @@ function Export-Alerts {
 
 
 # =====================================================================
+#  8. PLAIN-ENGLISH EXPLANATIONS  (new in v4)
+# =====================================================================
+#
+#  Every logged event gets a short sentence that explains, in everyday
+#  English, what just happened. Beginners can read the "plain_english"
+#  column in the daily logs and in the web dashboard.
+
+function Get-PlainEnglishExplanation {
+    param(
+        [string]$Category,
+        [string]$Action,
+        [string]$Detail
+    )
+    $d = ''
+    if ($Detail) { $d = ($Detail -replace '\s+', ' ').Trim() }
+    $tag = ''
+    if ($Category) { $tag = $Category.Trim().ToUpperInvariant() }
+    $act = ''
+    if ($Action) { $act = $Action.Trim().ToUpperInvariant() }
+
+    switch ($tag) {
+        'FILE' {
+            switch ($act) {
+                'CREATED'  { return 'A new file or folder was created: ' + $d }
+                'MODIFIED' { return 'A file was changed (something wrote to it or saved it): ' + $d }
+                'DELETED'  { return 'A file or folder was deleted or moved away: ' + $d }
+                'RENAMED'  { return 'A file or folder was renamed or moved (old name -> new name): ' + $d }
+            }
+            return 'A file or folder changed (' + $act + '): ' + $d
+        }
+        'PROC' {
+            switch ($act) {
+                'STARTED' { return 'A program started running on your computer: ' + $d }
+                'STOPPED' { return 'A program stopped running (it was closed or ended): ' + $d }
+            }
+            return 'A program changed (' + $act + '): ' + $d
+        }
+        'NET' {
+            switch ($act) {
+                'CONNECT' { return 'A program opened a network connection to another computer or website: ' + $d }
+                'LISTEN'  { return 'A program started waiting for incoming network connections (it is listening on a port): ' + $d }
+                'CLOSED'  { return 'A network connection was closed or stopped listening: ' + $d }
+            }
+            return 'A network connection changed (' + $act + '): ' + $d
+        }
+        'SVC' {
+            if ($d -match '\binstalled\b') { return 'A new Windows service (a background program) was installed: ' + $d }
+            if ($d -match '\bremoved\b')   { return 'A Windows service (a background program) was removed: ' + $d }
+            return 'A Windows service (a background program) changed its status: ' + $d
+        }
+        'REG' {
+            switch ($act) {
+                'REG-ADD' { return 'Something was added to Windows startup, so it will run automatically every time you sign in. Make sure you recognize it: ' + $d }
+                'REG-CHG' { return 'An automatic startup entry was changed. This is worth checking if you did not install or update anything: ' + $d }
+                'REG-DEL' { return 'An automatic startup entry was removed, so that program will no longer start with Windows: ' + $d }
+            }
+            return 'A Windows startup entry changed (' + $act + '): ' + $d
+        }
+        'EVT' {
+            switch ($act) {
+                'CRIT'       { return 'Windows recorded a CRITICAL problem, usually a serious failure that needs attention: ' + $d }
+                'CRITICAL'   { return 'Windows recorded a CRITICAL problem, usually a serious failure that needs attention: ' + $d }
+                'ERROR'      { return 'Windows recorded an error: a program or part of Windows failed at something: ' + $d }
+                'WARN'       { return 'Windows recorded a warning: something may be wrong, but it is usually not urgent: ' + $d }
+                'INFO'       { return 'Windows recorded an important system event, such as software or a service being installed or removed: ' + $d }
+                'TEST-ALERT' { return 'This is only a test alert from SysWatch, used to check the alert hook and OpenRGB lights. Nothing actually happened.' }
+            }
+            return 'Windows recorded an event (' + $act + '): ' + $d
+        }
+    }
+    return 'A system event happened (' + $tag + ' ' + $act + '): ' + $d
+}
+
+# Severity for the daily log. REG/EVT use the same levels as the alerts.
+function Get-EventSeverity {
+    param([string]$Tag, [string]$Action, [string]$Detail)
+    if ($Tag -eq 'REG' -or $Tag -eq 'EVT') {
+        if ($Action -eq 'TEST-ALERT') { return 'warning' }
+        return (Get-AlertSeverity $Tag $Action)
+    }
+    if ($Tag -eq 'SVC') {
+        if ($Detail -match '\binstalled\b' -or $Detail -match '\bremoved\b') { return 'notice' }
+    }
+    if ($Tag -eq 'FILE' -and $Action -eq 'DELETED') { return 'notice' }
+    if ($Tag -eq 'NET' -and $Action -eq 'LISTEN') { return 'notice' }
+    return 'info'
+}
+
+# =====================================================================
+#  9. AUTOMATIC DAILY LOGS (JSONL + CSV, rotating at midnight)  (new in v4)
+# =====================================================================
+#
+#  Every event from all 6 streams is written automatically to two files
+#  per day in the log folder:
+#     logs\syswatch-YYYY-MM-DD.jsonl   one compact JSON object per line
+#     logs\syswatch-YYYY-MM-DD.csv     spreadsheet version, same columns
+#  Columns: timestamp, category, action, severity, detail, plain_english
+#  After midnight the next event goes into the new day's files.
+#  Files older than -RetentionDays are deleted at startup.
+
+$script:DailyLogDir     = $null
+$script:DailyLogOk      = $false
+$script:DailyLogErrors  = 0
+$script:DailyLogCount   = 0      # events written to the daily logs this session
+$script:DailyCsvHeader  = 'timestamp,category,action,severity,detail,plain_english'
+
+# Turn one value into a safe CSV field (quote it if it contains a comma,
+# a quote, or a line break; double any quotes inside).
+function ConvertTo-CsvField {
+    param([string]$Value)
+    if ($null -eq $Value) { return '' }
+    $v = [string]$Value
+    if ($v.IndexOfAny([char[]]@(',', '"', "`r", "`n")) -ge 0 -or $v -ne $v.Trim()) {
+        return '"' + $v.Replace('"', '""') + '"'
+    }
+    return $v
+}
+
+# Create the log folder and delete old daily log files.
+function Initialize-DailyLogs {
+    $script:DailyLogDir = Resolve-OutputDir $LogDir 'logs'
+    try {
+        if (-not (Test-Path -LiteralPath $script:DailyLogDir -PathType Container)) {
+            New-Item -ItemType Directory -Path $script:DailyLogDir -Force -ErrorAction Stop | Out-Null
+        }
+        $script:DailyLogDir = (Resolve-Path -LiteralPath $script:DailyLogDir).ProviderPath
+        $script:DailyLogOk = $true
+    } catch {
+        $script:DailyLogOk = $false
+        Write-Host ('Daily log folder unavailable (' + $script:DailyLogDir + '): ' + $_.Exception.Message) -ForegroundColor Red
+        return
+    }
+
+    try {
+        $cutoff = (Get-Date).Date.AddDays(-$RetentionDays)
+        $old = @(Get-ChildItem -LiteralPath $script:DailyLogDir -File -ErrorAction Stop |
+                 Where-Object { $_.Name -match '^syswatch-\d{4}-\d{2}-\d{2}\.(jsonl|csv)$' })
+        foreach ($f in $old) {
+            $fileDate = [datetime]::MinValue
+            $nameDate = $f.Name.Substring(9, 10)
+            $parsed = [datetime]::TryParseExact($nameDate, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture,
+                                                [System.Globalization.DateTimeStyles]::None, [ref]$fileDate)
+            if ($parsed -and $fileDate -lt $cutoff) {
+                Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
+            }
+        }
+    } catch {
+        # Pruning is best effort; never stop SysWatch because of it.
+    }
+}
+
+# Write one event to today's JSONL and CSV files.
+function Write-DailyLog {
+    param([string]$Tag, [string]$Action, [string]$Detail, [datetime]$Time)
+    if (-not $script:DailyLogOk) { return }
+    try {
+        $day = (Get-Date).ToString('yyyy-MM-dd')     # today's date -> rotates at midnight
+        $jsonl = Join-Path $script:DailyLogDir ('syswatch-' + $day + '.jsonl')
+        $csv   = Join-Path $script:DailyLogDir ('syswatch-' + $day + '.csv')
+
+        $plain = Get-PlainEnglishExplanation $Tag $Action $Detail
+        $sev   = Get-EventSeverity $Tag $Action $Detail
+        $stamp = Format-IsoTime $Time
+        $det   = ''
+        if ($Detail) { $det = [string]$Detail }
+
+        $obj = [pscustomobject][ordered]@{
+            timestamp     = $stamp
+            category      = $Tag
+            action        = $Action
+            severity      = $sev
+            detail        = $det
+            plain_english = $plain
+        }
+        $line = ConvertTo-Json -InputObject $obj -Depth 3 -Compress
+        [System.IO.File]::AppendAllText($jsonl, $line + "`n", $script:Utf8NoBom)
+
+        # New (or empty) CSV file: start it with the header row.
+        $needHeader = $true
+        if ([System.IO.File]::Exists($csv)) {
+            if ((New-Object System.IO.FileInfo $csv).Length -gt 0) { $needHeader = $false }
+        }
+        $row = (ConvertTo-CsvField $stamp) + ',' + (ConvertTo-CsvField $Tag) + ',' +
+               (ConvertTo-CsvField $Action) + ',' + (ConvertTo-CsvField $sev) + ',' +
+               (ConvertTo-CsvField $det) + ',' + (ConvertTo-CsvField $plain)
+        $text = ''
+        if ($needHeader) { $text = $script:DailyCsvHeader + "`r`n" }
+        $text += $row + "`r`n"
+        [System.IO.File]::AppendAllText($csv, $text, $script:Utf8NoBom)
+        $script:DailyLogCount++
+    } catch {
+        $script:DailyLogErrors++
+        if ($script:DailyLogErrors -le 3) {
+            Write-Notice ('Daily log write failed: ' + $_.Exception.Message) 'Red'
+        }
+    }
+}
+
+# =====================================================================
+#  10. OPTIONAL WEBHOOK PUSH TO LIGHTER (OpenRGB)  (new in v4)
+# =====================================================================
+#
+#  Besides writing state\latest-alert.json, each critical alert is also
+#  POSTed to -WebhookUrl (default http://127.0.0.1:8742/api/alert).
+#  If nothing is listening there, the POST fails silently within about
+#  400 ms and SysWatch keeps running.
+
+$script:WebhookSent   = 0
+$script:WebhookFailed = 0
+
+function Send-AlertWebhook {
+    param($Alert)
+    if ($DisableWebhook) { return }
+    if (-not $WebhookUrl) { return }
+    $stream = $null
+    $resp = $null
+    try {
+        $payload = [ordered]@{
+            level           = $Alert.severity
+            message         = ('[' + $Alert.category + '] ' + $Alert.action + ': ' + $Alert.detail)
+            schema_version  = $Alert.schema_version
+            alert_id        = $Alert.alert_id
+            timestamp       = $Alert.timestamp
+            category        = $Alert.category
+            severity        = $Alert.severity
+            action          = $Alert.action
+            detail          = $Alert.detail
+            suggested_color = $Alert.suggested_color
+            source          = $Alert.source
+        }
+        $json  = ConvertTo-Json -InputObject $payload -Depth 4 -Compress
+        $bytes = $script:Utf8NoBom.GetBytes($json)
+        $req = [System.Net.HttpWebRequest][System.Net.WebRequest]::Create($WebhookUrl)
+        $req.Method = 'POST'
+        $req.ContentType = 'application/json; charset=utf-8'
+        $req.Timeout = 400
+        $req.ReadWriteTimeout = 400
+        $req.KeepAlive = $false
+        $req.Proxy = $null          # never go through a proxy for a local hook
+        $req.ContentLength = $bytes.Length
+        $stream = $req.GetRequestStream()
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Close()
+        $stream = $null
+        $resp = $req.GetResponse()
+        $script:WebhookSent++
+    } catch {
+        # Lighter not running, timeout, refused: ignore silently.
+        $script:WebhookFailed++
+    } finally {
+        if ($stream) { try { $stream.Close() } catch { } }
+        if ($resp)   { try { $resp.Close() } catch { } }
+    }
+}
+
+# =====================================================================
+#  11. LIVE WEB DASHBOARD (W key)  (new in v4)
+# =====================================================================
+
+$script:DashboardProcess = $null
+
+# Does the dashboard answer on its status address?
+function Test-DashboardUp {
+    $resp = $null
+    try {
+        $req = [System.Net.HttpWebRequest][System.Net.WebRequest]::Create('http://127.0.0.1:' + $DashboardPort + '/api/status')
+        $req.Method = 'GET'
+        $req.Timeout = 700
+        $req.ReadWriteTimeout = 700
+        $req.Proxy = $null
+        $resp = $req.GetResponse()
+        return ([int]$resp.StatusCode -eq 200)
+    } catch {
+        return $false
+    } finally {
+        if ($resp) { try { $resp.Close() } catch { } }
+    }
+}
+
+# Find the PowerShell program to start the dashboard with.
+function Get-PowerShellExe {
+    if ($env:SystemRoot) {
+        $winPs = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        if (Test-Path -LiteralPath $winPs -PathType Leaf) { return $winPs }
+    }
+    $cmd = Get-Command pwsh -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return 'pwsh'
+}
+
+# Open a web address in the default browser.
+function Open-WebAddress {
+    param([string]$Url)
+    try {
+        if ($env:OS -eq 'Windows_NT') {
+            Start-Process $Url | Out-Null
+        } else {
+            $opener = Get-Command xdg-open -ErrorAction SilentlyContinue
+            if ($opener) { Start-Process -FilePath $opener.Source -ArgumentList $Url | Out-Null }
+        }
+    } catch { }
+}
+
+# W key: make sure viewer.ps1 is running, then open the dashboard.
+function Open-Dashboard {
+    $url = 'http://127.0.0.1:' + $DashboardPort + '/'
+    try {
+        if (-not (Test-DashboardUp)) {
+            $viewer = Join-Path $script:ScriptDir 'viewer.ps1'
+            if (-not (Test-Path -LiteralPath $viewer -PathType Leaf)) {
+                Write-Notice ('Dashboard file not found: ' + $viewer) 'Red'
+                return
+            }
+            $psExe = Get-PowerShellExe
+            $viewerArgs = '-NoProfile -ExecutionPolicy Bypass -File "' + $viewer + '" -Port ' + $DashboardPort +
+                          ' -LogDir "' + $script:DailyLogDir + '" -StateDir "' + $script:StatePath + '"'
+            if ($env:OS -eq 'Windows_NT') {
+                # Windows: run the dashboard server in a minimized window.
+                $script:DashboardProcess = Start-Process -FilePath $psExe -ArgumentList $viewerArgs -WindowStyle Minimized -PassThru -ErrorAction Stop
+            } else {
+                # Linux/macOS PowerShell has no -WindowStyle.
+                $script:DashboardProcess = Start-Process -FilePath $psExe -ArgumentList $viewerArgs -PassThru -ErrorAction Stop
+            }
+            Write-Notice ('Starting the live dashboard on ' + $url + ' ...') 'DarkCyan'
+            # Wait up to ~5 seconds for it to answer.
+            for ($i = 0; $i -lt 25; $i++) {
+                Start-Sleep -Milliseconds 200
+                if (Test-DashboardUp) { break }
+            }
+        }
+        Open-WebAddress $url
+        if (Test-DashboardUp) {
+            Write-Notice ('Live dashboard: ' + $url + '  (opened in your browser)') 'Green'
+        } else {
+            Write-Notice ('Dashboard did not answer yet. Try opening ' + $url + ' in your browser in a moment.') 'Yellow'
+        }
+    } catch {
+        Write-Notice ('Could not open the dashboard: ' + $_.Exception.Message + '  Try ' + $url) 'Red'
+    }
+}
+
+
+# =====================================================================
 #  MAIN PROGRAM
 # =====================================================================
 
@@ -1358,9 +1758,11 @@ try {
 
     # v3: set up the alert hook folder + status.json (running: true).
     Initialize-AlertHook
+    # v4: automatic daily logs (create folder, prune old files).
+    Initialize-DailyLogs
     # Folders whose file changes we never report (our own output).
     $script:OwnDirs = @()
-    foreach ($d in @($script:StatePath, $script:ExportPath)) {
+    foreach ($d in @($script:StatePath, $script:ExportPath, $script:DailyLogDir)) {
         if ($d) {
             $full = $d
             try { $full = [System.IO.Path]::GetFullPath($d) } catch { }
@@ -1373,6 +1775,13 @@ try {
     if ($script:HookOk) {
         Write-Notice ('Alert hook ON -> ' + $script:StatePath + '  (latest-alert.json, alerts.jsonl, status.json)') 'DarkCyan'
     }
+    if ($script:DailyLogOk) {
+        Write-Notice ('Auto-log ON -> ' + $script:DailyLogDir + '  (syswatch-YYYY-MM-DD.jsonl + .csv, kept ' + $RetentionDays + ' days)') 'DarkCyan'
+    }
+    if (-not $DisableWebhook) {
+        Write-Notice ('Webhook: critical alerts are also POSTed to ' + $WebhookUrl + ' (silent if not running)') 'DarkCyan'
+    }
+    Write-Notice ('Press W to open the live web dashboard: http://127.0.0.1:' + $DashboardPort + '/') 'DarkCyan'
     if ($EmitTestAlert) { Send-TestAlert }
     Write-Notice 'Starting... taking first snapshots (processes, network, services, startup entries, event logs).'
 
@@ -1479,6 +1888,9 @@ finally {
     $countLine = ''
     foreach ($t in $script:Tags) { $countLine += $t + ' ' + $script:Counts[$t] + '  ' }
     Write-Notice ('Critical [REG]/[EVT] alerts this session: ' + $script:Alerts.Count) 'Gray'
+    if ($script:DailyLogOk) {
+        Write-Notice ('Daily logs: ' + $script:DailyLogCount + ' events written to ' + $script:DailyLogDir) 'Gray'
+    }
     Write-Notice ('Session: ' + $script:TotalEvents + ' events in ' + (Format-Uptime ((Get-Date) - $script:StartedAt)) + '  (' + $countLine.TrimEnd() + ')') 'Gray'
     Write-Notice 'SysWatch stopped. Goodbye.' 'DarkCyan'
 }

@@ -1,9 +1,24 @@
-# SysWatch v3 - Live Windows System Change Monitor
+# SysWatch v4 - Live Windows System Logger & Dashboard
 
 SysWatch is a terminal-style program that shows, in real time, what is
 changing on your Windows computer. It is a single PowerShell script: no
 installs, no Administrator rights needed for the core features, and it runs
 on **Windows PowerShell 5.1** (built into Windows 10/11) and **PowerShell 7+**.
+
+**New in v4**
+
+- **Automatic daily logs**: every event from all 6 streams is saved automatically,
+  as it happens, to `logs\syswatch-YYYY-MM-DD.jsonl` **and**
+  `logs\syswatch-YYYY-MM-DD.csv`, each with a plain-English explanation.
+  A new pair of files starts every day at midnight, and logs older than 14 days
+  are deleted automatically.
+- **Live web dashboard**: press `W` in SysWatch, or double-click
+  `Start-Dashboard.bat`, to open <http://127.0.0.1:8750/> - a searchable,
+  beginner-friendly view of the logs with plain-English explanations.
+- **Webhook to Lighter (OpenRGB)**: every critical `[REG]`/`[EVT]` alert (and
+  test alert) is also POSTed to `http://127.0.0.1:8742/api/alert`, in addition to
+  writing `state\latest-alert.json`. If Lighter is not running, this is skipped
+  silently.
 
 **New in v3**
 
@@ -65,7 +80,8 @@ Press `H` for the hotkey card and `Q` to quit cleanly.
 | `L` | Start/stop logging every event to `syswatch-YYYYMMDD-HHMMSS.log` in this folder |
 | `C` | Clear the screen and redraw the header |
 | `E` | **Export** all critical `[REG]`/`[EVT]` alerts of this session to JSON + CSV in the exports folder |
-| `T` | **Test alert**: write a labeled `TEST-ALERT` to the alert hook files |
+| `T` | **Test alert**: write a labeled `TEST-ALERT` to the alert hook files and POST it to Lighter |
+| `W` | **Open the live web dashboard** (<http://127.0.0.1:8750/>) in your browser |
 | `Q` / `Ctrl+C` | Quit cleanly |
 
 Hidden or paused events are still counted, still logged, and critical ones
@@ -84,6 +100,11 @@ are still recorded as alerts.
 | `-ExportDir <folder>` | `<script folder>\exports` | Folder for the JSON/CSV exports. Relative paths are relative to the script folder. |
 | `-ExportOnExit` | off | On quit, export critical alerts automatically (only if there is at least one). |
 | `-EmitTestAlert` | off | Right after startup, write one `TEST-ALERT` to the hook files. |
+| `-LogDir <folder>` | `<script folder>\logs` | **v4**: folder for the automatic daily logs. Relative paths are relative to the script folder. |
+| `-RetentionDays <n>` | `14` | **v4**: daily log files older than this many days are deleted at startup. |
+| `-WebhookUrl <url>` | `http://127.0.0.1:8742/api/alert` | **v4**: where critical alerts are POSTed. |
+| `-DisableWebhook` | off | **v4**: do not POST alerts to the webhook. |
+| `-DashboardPort <port>` | `8750` | **v4**: port of the live web dashboard opened with `W`. |
 
 Examples:
 
@@ -96,6 +117,90 @@ Examples:
 ```
 
 The `.bat` launcher passes options through, e.g. `Start-SysWatch.bat -ExportOnExit`.
+
+## Automatic daily logs (v4)
+
+You no longer need to press `L` to keep a record. While SysWatch runs, **every**
+event from all 6 streams is written to the `logs` folder, even if that stream is
+hidden (keys `1`-`6`), hidden by the keyword filter, or the feed is paused:
+
+```text
+logs\syswatch-2026-12-24.jsonl    one compact JSON object per line
+logs\syswatch-2026-12-24.csv      same data, opens in Excel
+```
+
+Each record has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `timestamp` | When it happened, e.g. `2026-12-24T11:20:05-06:00`. |
+| `category` | `FILE`, `PROC`, `NET`, `SVC`, `REG` or `EVT`. |
+| `action` | What happened, e.g. `CREATED`, `STARTED`, `CONNECT`, `REG-ADD`, `ERROR`. |
+| `severity` | `info`, `notice`, `warning`, `error` or `critical`. |
+| `detail` | The same description shown in the terminal. |
+| `plain_english` | A one-sentence beginner-friendly explanation of the event. |
+
+Example JSONL line:
+
+```json
+{"timestamp":"2026-12-24T11:20:05-06:00","category":"PROC","action":"STARTED","severity":"info","detail":"notepad (PID 1234)","plain_english":"A program started running on your computer: notepad (PID 1234)"}
+```
+
+- **Midnight rotation**: after midnight, new events go into the next day's files.
+- **Retention**: at startup, daily log files older than `-RetentionDays` (14) are deleted.
+- SysWatch never logs changes inside its own `logs`, `state` or `exports` folders.
+- The `L` key still works as before for an extra plain-text log if you want one.
+- Test alerts (`T`) are logged too, as `EVT` / `TEST-ALERT`.
+
+## Live web dashboard (v4)
+
+Three ways to open it:
+
+1. Press **`W`** while SysWatch is running.
+2. Double-click **`Start-Dashboard.bat`** (or the **SysWatch Dashboard** Desktop shortcut).
+3. Run it yourself: `powershell -NoProfile -ExecutionPolicy Bypass -File .\viewer.ps1`, then open <http://127.0.0.1:8750/>.
+
+The dashboard shows:
+
+- A summary strip: SysWatch **Running/Stopped**, total events, critical alerts (`REG` + `EVT`), and today's log size.
+- Category buttons (`ALL`, `FILE`, `PROC`, `NET`, `SVC`, `REG`, `EVT`, `ALERTS ONLY`) and an instant search box.
+- A live table (refreshes every 1.5 seconds) with time, category, action, detail and a **Plain English** column. **Pause/Resume** stops the refresh while you read.
+- A **Day** picker to browse earlier daily logs.
+- A collapsible **"What do these alerts mean?"** guide for beginners.
+
+Safety: `viewer.ps1` only listens on `127.0.0.1` (this computer), is read-only
+(it never writes or deletes files), and uses no internet or CDN resources, so it
+works offline. Stop it with `Ctrl+C` in its minimized window.
+
+`viewer.ps1` options: `-Port 8750`, `-LogDir <folder>`, `-StateDir <folder>`, `-OpenBrowser`.
+
+| Address | Returns |
+| --- | --- |
+| `GET /` | The dashboard page (`ui/index.html`). |
+| `GET /api/events?limit=250&category=ALL&q=...&date=YYYY-MM-DD` | Newest matching events of that day (newest first), available log dates, and counts per category. |
+| `GET /api/status` | `state\status.json`, `state\latest-alert.json`, and today's log file sizes. |
+
+## Beginner guide: what each event means
+
+| Event | Plain-English meaning | What to watch out for |
+| --- | --- | --- |
+| `[FILE] CREATED` | A new file or folder appeared. | Files appearing in odd places. |
+| `[FILE] MODIFIED` | A file was changed or saved. | Usually normal. |
+| `[FILE] DELETED` | A file or folder was deleted. | Many deletions at once. |
+| `[FILE] RENAMED` | A file or folder was renamed or moved. | Many renames at once (can be ransomware). |
+| `[PROC] STARTED` | A program started running. | Unknown programs starting by themselves. |
+| `[PROC] STOPPED` | A program closed or ended. | Important programs closing unexpectedly. |
+| `[NET] CONNECT` | A program connected to another computer or website. | Unknown programs talking to strange addresses. |
+| `[NET] LISTEN` | A program started waiting for incoming connections. | Unexpected programs opening ports. |
+| `[NET] CLOSED` | A network connection ended. | Usually normal. |
+| `[SVC] SVC-CHG` | A Windows background service started, stopped, was installed or removed. | New services you did not install. |
+| `[REG] REG-ADD` | Something will now start automatically with Windows. | **Check it** if you did not install anything. |
+| `[REG] REG-CHG` | An automatic startup entry changed. | Changes you did not expect. |
+| `[REG] REG-DEL` | An automatic startup entry was removed. | Security software being removed. |
+| `[EVT] CRIT` / `ERROR` | Windows recorded a serious problem or an error. | The same error repeating. |
+| `[EVT] WARN` | Windows recorded a warning. | Usually not urgent. |
+| `[EVT] INFO` | Important install/service event (e.g. new service installed). | Software you did not install. |
+| `[EVT] TEST-ALERT` | Only a test from the `T` key. | Nothing - it is not real. |
 
 ## Critical alerts
 
@@ -232,6 +337,15 @@ read it; `alert_id` tells you whether it is a new alert.
 On clean exit `running` becomes `false` and a `stopped_at` time is added.
 (If the window is killed from Task Manager, `running` may stay `true`.)
 
+### Webhook push to Lighter (v4)
+
+In addition to the files above, every critical `[REG]`/`[EVT]` alert and every
+`T` test alert is sent as an HTTP `POST` (JSON body = the same alert object as
+`latest-alert.json`) to `-WebhookUrl`, by default
+`http://127.0.0.1:8742/api/alert`. The request times out after 400 ms and any
+failure (Lighter not running, port closed) is ignored silently, so SysWatch
+never slows down or crashes because of it. Turn it off with `-DisableWebhook`.
+
 ### Testing the hook
 
 - Press **`T`** in SysWatch, or start it with **`-EmitTestAlert`**.
@@ -285,9 +399,12 @@ SysWatch). Delete it whenever you like while SysWatch is not running.
 | --- | --- |
 | `syswatch.ps1` | The monitor itself. |
 | `Start-SysWatch.bat` | Double-click launcher. |
-| `Create-DesktopShortcut.ps1` | Creates `SysWatch.lnk` on the Desktop. |
+| `Create-DesktopShortcut.ps1` | Creates `SysWatch.lnk` and `SysWatch Dashboard.lnk` on the Desktop. |
 | `README.md` | This file. |
-| `.gitignore` | Keeps logs, `state/`, `exports/` and `*.tmp` out of Git. |
+| `viewer.ps1` | **v4**: local read-only web server for the live dashboard. |
+| `ui\index.html` | **v4**: the dashboard page (works offline). |
+| `Start-Dashboard.bat` | **v4**: starts the dashboard if needed and opens <http://127.0.0.1:8750/>. |
+| `.gitignore` | Keeps `*.log`, `logs/`, `state/`, `exports/` and `*.tmp` out of Git. |
 
 ## Beginner-friendly code tour of `syswatch.ps1`
 
@@ -307,6 +424,10 @@ The script is split into sections, each starting with a `=====` banner:
 | `5. STARTUP & PERSISTENCE` | Compares registry Run/RunOnce values and the Startup folder. |
 | `6. WINDOWS EVENT LOGS` | Reads new Application/System log records with `Get-WinEvent`. |
 | `7. CRITICAL ALERTS ...` (v3) | Builds alert objects, writes the hook files, exports JSON/CSV. |
+| `8. PLAIN-ENGLISH EXPLANATIONS` (v4) | `Get-PlainEnglishExplanation` and log severity. |
+| `9. AUTOMATIC DAILY LOGS` (v4) | Writes every event to the daily JSONL + CSV files. |
+| `10. OPTIONAL WEBHOOK` (v4) | POSTs critical alerts to Lighter. |
+| `11. LIVE WEB DASHBOARD` (v4) | `W` key: starts `viewer.ps1` and opens the browser. |
 | `LOGGING`, `KEYBOARD` | Log file handling and hotkeys. |
 | `MAIN PROGRAM` | Setup, the main loop, and cleanup. |
 
@@ -342,7 +463,7 @@ and `status.json` is set to `running: false` when the program ends.
 - Checks happen once per poll, so something that starts and stops between two
   checks may not be noticed.
 - HKLM startup entries are read, never changed.
-- Changes inside the `state` and `exports` folders, and the log file, are never
+- Changes inside the `state`, `exports` and `logs` folders, and the log file, are never
   shown in the file feed.
 - The script only observes your system. The only files it writes are its own
-  log, state and export files.
+  log, daily log, state and export files.

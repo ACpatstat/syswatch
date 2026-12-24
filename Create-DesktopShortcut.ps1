@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    Creates a Desktop shortcut named SysWatch.lnk that starts SysWatch.
+    Creates Desktop shortcuts named SysWatch.lnk (starts SysWatch) and
+    "SysWatch Dashboard.lnk" (opens the live web dashboard).
 
 .DESCRIPTION
     SysWatch can live in its own folder, for example
@@ -12,6 +13,9 @@
       - starts       <this folder>\Start-SysWatch.bat
       - uses         <this folder>  as its working folder
       - uses the SysWatch icon style of the Windows command prompt
+
+    v4: a second shortcut "SysWatch Dashboard.lnk" starts
+    <this folder>\Start-Dashboard.bat, which opens http://127.0.0.1:8750/
 
     Run it once (right-click > Run with PowerShell, or from a terminal):
       powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Create-DesktopShortcut.ps1
@@ -51,7 +55,7 @@ try {
     $lnk = $shell.CreateShortcut($shortcutPath)
     $lnk.TargetPath = $launcher
     $lnk.WorkingDirectory = $scriptDir
-    $lnk.Description = 'SysWatch v3 - Live Windows Monitor'
+    $lnk.Description = 'SysWatch v4 - Live Windows Logger'
     $lnk.WindowStyle = 1
     $cmdIcon = Join-Path $env:SystemRoot 'System32\cmd.exe'
     if (Test-Path -LiteralPath $cmdIcon) { $lnk.IconLocation = $cmdIcon + ',0' }
@@ -65,6 +69,25 @@ if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
     Write-Host "Desktop shortcut created: $shortcutPath" -ForegroundColor Green
     Write-Host "  Starts:  $launcher"
     Write-Host "  Folder:  $scriptDir"
+
+    # v4: second shortcut for the live web dashboard.
+    $dashLauncher = Join-Path $scriptDir 'Start-Dashboard.bat'
+    if (Test-Path -LiteralPath $dashLauncher -PathType Leaf) {
+        $dashPath = Join-Path $desktop 'SysWatch Dashboard.lnk'
+        try {
+            $dlnk = $shell.CreateShortcut($dashPath)
+            $dlnk.TargetPath = $dashLauncher
+            $dlnk.WorkingDirectory = $scriptDir
+            $dlnk.Description = 'SysWatch v4 - Live Log Dashboard (http://127.0.0.1:8750/)'
+            $dlnk.WindowStyle = 1
+            if (Test-Path -LiteralPath $cmdIcon) { $dlnk.IconLocation = $cmdIcon + ',0' }
+            $dlnk.Save()
+            Write-Host "Desktop shortcut created: $dashPath" -ForegroundColor Green
+            Write-Host "  Starts:  $dashLauncher"
+        } catch {
+            Write-Host ("Could not create the dashboard shortcut: " + $_.Exception.Message) -ForegroundColor Yellow
+        }
+    }
     exit 0
 } else {
     Write-Host "The shortcut was not created: $shortcutPath" -ForegroundColor Red
