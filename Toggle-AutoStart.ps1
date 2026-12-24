@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v5 - turn the optional Auto-Start Background Logger ON or OFF.
+    SysWatch v6 - turn the optional Auto-Start Background Logger ON or OFF.
 
 .DESCRIPTION
     When Auto-Start is ON, SysWatch starts quietly in the background every
@@ -154,7 +154,7 @@ function Enable-AutoStart {
         $lnk.Arguments = $args
         $lnk.WorkingDirectory = $scriptDir
         $lnk.WindowStyle = 7
-        $lnk.Description = 'SysWatch v5 - Background Logger (starts hidden at sign-in)'
+        $lnk.Description = 'SysWatch v6 - Background Logger (starts hidden at sign-in)'
         $lnk.Save()
     } catch {
         Write-Host ('Could not turn Auto-Start ON: ' + $_.Exception.Message) -ForegroundColor Red
@@ -265,7 +265,7 @@ function Show-Menu {
         $bar = '+' + ('=' * 62) + '+'
         Write-Host ''
         Write-Host $bar -ForegroundColor DarkCyan
-        Write-Host '|  SysWatch v5 - Auto-Start Background Logger                  |' -ForegroundColor White
+        Write-Host '|  SysWatch v6 - Auto-Start Background Logger                  |' -ForegroundColor White
         Write-Host $bar -ForegroundColor DarkCyan
         if ($on) { Write-Host '  Auto-Start at sign-in : ON' -ForegroundColor Green }
         else     { Write-Host '  Auto-Start at sign-in : OFF' -ForegroundColor Yellow }

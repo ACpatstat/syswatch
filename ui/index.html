@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v5 - Live Log Dashboard</title>
+<title>SysWatch v6 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -155,12 +155,44 @@
   .wtag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: bold;
     background: #3a2a10; color: var(--warn); border: 1px solid #6b5a12; }
   .wreason { color: var(--warn); font-size: 12px; margin-top: 3px; }
+  /* ---- v6: logger controls, Today's Activity Summary, Disk-Space Guard ---- */
+  .loggerctl { display: inline-flex; align-items: center; gap: 6px; }
+  button.logger-start { background: #0f3b2a; border-color: #1f7a55; color: #4ade80; font-weight: bold; }
+  button.logger-stop { background: #3b1416; border-color: #7a2a2e; color: #ff9b9b; font-weight: bold; }
+  button:disabled { opacity: .6; cursor: wait; }
+  #toast { position: fixed; right: 18px; bottom: 18px; max-width: 420px; padding: 12px 16px; border-radius: 10px;
+    background: #111821; border: 1px solid var(--accent); color: var(--text); box-shadow: 0 6px 24px rgba(0,0,0,.5);
+    display: none; z-index: 50; line-height: 1.4; }
+  #toast.bad { border-color: var(--crit); }
+  .summary { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
+  .summary .shead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .summary h2 { margin: 0; font-size: 15px; letter-spacing: .5px; }
+  .summary .headline { color: #c3d1dd; font-size: 12px; }
+  .health { display: inline-block; padding: 3px 12px; border-radius: 999px; font-weight: bold; font-size: 13px; border: 1px solid var(--line); }
+  .health.green { background: #0f3b2a; color: #4ade80; border-color: #1f7a55; }
+  .health.amber { background: #3a2a10; color: var(--warn); border-color: #6b5a12; }
+  .health.red { background: #3b1416; color: #ff7b7b; border-color: #7a2a2e; }
+  .sgrid { display: grid; grid-template-columns: minmax(220px, 1.2fr) minmax(140px, .6fr) minmax(220px, 1fr) minmax(220px, 1fr) minmax(220px, 1fr); gap: 10px; }
+  @media (max-width: 1200px) { .sgrid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+  .scard { background: var(--panel2); border-radius: 8px; padding: 8px 12px; border-left: 4px solid var(--line); }
+  .scard .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+  .scard .txt { color: #c3d1dd; font-size: 12px; margin-top: 4px; line-height: 1.4; }
+  .scard .big { font-size: 20px; font-weight: bold; margin-top: 4px; }
+  .fchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .fchip { background: #0d1a26; border: 1px solid #27415a; color: #cfe3f5; border-radius: 999px; padding: 2px 10px; font-size: 12px; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fchip:hover { border-color: var(--accent); }
+  .fchip .n { color: var(--muted); margin-left: 4px; }
+  .meter { height: 10px; background: #0b0f14; border-radius: 5px; overflow: hidden; margin-top: 8px; border: 1px solid var(--line); }
+  .meter .fill { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .meter .fill.warn { background: var(--warn); }
+  .meter .fill.high { background: var(--crit); }
+  button.clean { margin-top: 8px; font-size: 12px; padding: 4px 10px; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v5 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v6 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -168,11 +200,30 @@
     <select id="date" title="Choose which day's log to view"></select>
     <button id="pauseBtn" title="Pause the live refresh">Pause</button>
     <button id="debugBtn" title="Show or hide diagnostics: how SysWatch is doing inside, the debug log, and raw JSON for each event">Debug: OFF</button>
+    <span class="loggerctl">
+      <span id="loggerPill" class="pill small unknown" title="Is the SysWatch live logger running right now? (checked by looking at the real process)">Logger: checking...</span>
+      <button id="loggerBtn" title="Start or stop the SysWatch live logger (runs hidden in the background)">Start Live Logger</button>
+    </span>
     <span id="autoStartPill" class="pill small unknown" title="Is the SysWatch background logger set to start automatically when you sign in to Windows? Change it with Toggle-AutoStart.bat.">Auto-Start: ?</span>
     <span id="refreshInfo" class="meta">live - refreshes every 1.5 s</span>
   </div>
 </header>
 <main>
+  <section class="summary" id="summaryStrip">
+    <div class="shead">
+      <h2>Today's Activity Summary <span id="sumDay" style="color:var(--muted);font-weight:normal"></span></h2>
+      <span id="healthBadge" class="health">checking...</span>
+      <span class="headline" id="sumHeadline"></span>
+    </div>
+    <div class="sgrid">
+      <div class="scard" id="healthCard"><div class="label">Health</div><div class="txt" id="healthText">Reading today's log...</div></div>
+      <div class="scard"><div class="label">Alerts</div><div class="big"><span id="sumCrit" style="color:var(--crit)">0</span> <span style="font-size:12px;color:var(--muted)">critical</span> &middot; <span id="sumWarn" style="color:var(--warn)">0</span> <span style="font-size:12px;color:var(--muted)">warnings</span></div><div class="txt" id="sumTotal"></div></div>
+      <div class="scard"><div class="label">Top active apps</div><div class="fchips" id="topApps"><span class="txt">-</span></div></div>
+      <div class="scard"><div class="label">Busiest folders</div><div class="fchips" id="busyFolders"><span class="txt">-</span></div></div>
+      <div class="scard"><div class="label">Disk-Space Guard</div><div class="txt" id="diskText">-</div><div class="meter"><div class="fill" id="diskFill"></div></div><button class="clean" id="cleanBtn" title="Delete old log files beyond the retention days or size limit. Today's logs are never deleted.">Clean Old Logs</button><div class="txt" id="cleanMsg"></div></div>
+    </div>
+  </section>
+
   <section class="strip">
     <div class="card"><div class="label">SysWatch</div><div class="value"><span id="runPill" class="pill unknown">checking...</span></div><div class="runmode" id="runMode"></div></div>
     <div class="card"><div class="label">Total events (<span id="dayLabel">today</span>)</div><div class="value" id="totalEvents">0</div></div>
@@ -293,8 +344,9 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v5 dashboard &middot; read-only &middot; served by viewer.ps1 on this computer only &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl and .csv</footer>
+  <footer>SysWatch v6 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl and .csv &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
+<div id="toast" role="status"></div>
 
 <script>
 (function () {
@@ -656,6 +708,9 @@
     ]).then(function (res) {
       renderEvents(res[0]);
       renderStatus(res[1]);
+      renderLogger(res[1]);
+      renderDisk(res[1].disk_guard);
+      loadSummary(false);
       loadDayAll(false);
       $('connInfo').textContent = 'updated ' + new Date().toLocaleTimeString();
       $('connInfo').className = 'meta';
@@ -779,6 +834,142 @@
   $('errorBanner').addEventListener('click', filterErrors);
   $('errorBanner').addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); filterErrors(); } });
   renderChips();
+
+
+  // ---------- v6: logger controls, summary, disk guard ----------
+  var loggerBusy = false;
+  var loggerRunning = null;
+  var toastTimer = null;
+  function toast(msg, bad) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.className = bad ? 'bad' : '';
+    t.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.style.display = 'none'; }, 6000);
+  }
+  function controlPost(path) {
+    return fetch(path, { method: 'POST', cache: 'no-store', headers: { 'X-SysWatch-Control': '1' } })
+      .then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); });
+  }
+  function renderLogger(s) {
+    var pill = $('loggerPill');
+    var btn = $('loggerBtn');
+    loggerRunning = (s.logger_running === true);
+    if (loggerRunning) {
+      var mode = s.run_mode === 'terminal' ? 'Terminal' : 'Background';
+      pill.className = 'pill small run';
+      pill.textContent = 'Logger: RUNNING (' + mode + ')';
+      pill.title = 'SysWatch is logging right now' + (s.logger_pid ? ' (process ' + s.logger_pid + ')' : '') + '.';
+    } else {
+      pill.className = 'pill small stop';
+      pill.textContent = 'Logger: STOPPED';
+      pill.title = s.logger_stale_status ? 'SysWatch is not running (it was closed without a clean stop).' : 'SysWatch is not logging right now. Click Start Live Logger.';
+    }
+    if (!loggerBusy) {
+      btn.disabled = false;
+      btn.textContent = loggerRunning ? 'Stop Live Logger' : 'Start Live Logger';
+      btn.className = loggerRunning ? 'logger-stop' : 'logger-start';
+    }
+  }
+  $('loggerBtn').addEventListener('click', function () {
+    if (loggerBusy) return;
+    var stopping = (loggerRunning === true);
+    if (stopping && !window.confirm('Stop the SysWatch live logger? Nothing new will be logged until you start it again.')) return;
+    loggerBusy = true;
+    var btn = $('loggerBtn');
+    btn.disabled = true;
+    btn.textContent = stopping ? 'Stopping...' : 'Starting...';
+    controlPost(stopping ? '/api/logger/stop' : '/api/logger/start').then(function (j) {
+      loggerBusy = false;
+      if (j.ok) toast(j.message || (stopping ? 'Live logger stopped.' : 'Live logger started.'));
+      else toast(j.error || 'Something went wrong. Please try again.', true);
+      var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
+    }).catch(function () {
+      loggerBusy = false;
+      toast('Could not reach the dashboard server. Is viewer.ps1 running?', true);
+    });
+  });
+
+  function renderDisk(g) {
+    if (!g) { $('diskText').textContent = 'No disk info yet.'; return; }
+    var pct = Number(g.pct_used) || 0;
+    $('diskText').textContent = (Number(g.used_mb) || 0).toFixed(1) + ' MB / ' + g.max_mb + ' MB (' + pct.toFixed(0) + '%)  |  ' + g.retention_days + '-day retention  |  ' + (g.file_count || 0) + ' file(s)';
+    var f = $('diskFill');
+    f.style.width = Math.max(1, Math.min(100, pct)) + '%';
+    f.className = 'fill' + (g.status === 'high' ? ' high' : (g.status === 'warn' ? ' warn' : ''));
+  }
+  $('cleanBtn').addEventListener('click', function () {
+    var b = $('cleanBtn');
+    b.disabled = true; b.textContent = 'Cleaning...';
+    controlPost('/api/logs/prune').then(function (j) {
+      b.disabled = false; b.textContent = 'Clean Old Logs';
+      $('cleanMsg').textContent = j.ok ? j.message : (j.error || 'Cleanup failed.');
+      if (j.disk_guard) renderDisk(j.disk_guard);
+      toast(j.ok ? j.message : (j.error || 'Cleanup failed.'), !j.ok);
+    }).catch(function () {
+      b.disabled = false; b.textContent = 'Clean Old Logs';
+      toast('Could not reach the dashboard server.', true);
+    });
+  });
+
+  function shortName(p) {
+    p = String(p || '');
+    return p;
+  }
+  function fillChips(id, items, kind) {
+    var box = $(id);
+    box.innerHTML = '';
+    items = asArray(items);
+    if (!items.length) { box.innerHTML = '<span class="txt">None yet.</span>'; return; }
+    items.forEach(function (it) {
+      var c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'fchip';
+      c.title = 'Click to filter the list by: ' + it.name;
+      c.appendChild(document.createTextNode(shortName(it.name)));
+      var n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = '(' + Number(it.count || 0).toLocaleString() + ')';
+      c.appendChild(n);
+      c.addEventListener('click', function () {
+        state.category = 'ALL';
+        Array.prototype.forEach.call(document.querySelectorAll('.cat'), function (b) { b.classList.toggle('active', b.getAttribute('data-cat') === 'ALL'); });
+        var q = String(it.name || '');
+        if (kind === 'folder') {
+          var k = Math.max(q.lastIndexOf('\\'), q.lastIndexOf('/'));
+          if (k >= 0 && k < q.length - 1) q = q.substring(k + 1);
+        }
+        state.q = q;
+        $('search').value = q;
+        var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
+      });
+      box.appendChild(c);
+    });
+  }
+  var lastSummaryAt = 0;
+  function loadSummary(force) {
+    if (!force && (Date.now() - lastSummaryAt) < 5000) return;
+    lastSummaryAt = Date.now();
+    var d = (!state.followToday && state.date) ? state.date : '';
+    fetch('/api/summary' + (d ? '?date=' + encodeURIComponent(d) : ''), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (m) {
+        var h = m.health || {};
+        var lvl = h.level || 'green';
+        var b = $('healthBadge');
+        b.className = 'health ' + lvl;
+        b.textContent = (lvl === 'green' ? 'GREEN' : (lvl === 'amber' ? 'AMBER' : 'RED')) + ' - ' + (h.label || '');
+        $('healthText').textContent = h.explanation || '';
+        $('sumHeadline').textContent = m.headline || '';
+        $('sumDay').textContent = (m.date && m.date !== m.today) ? '(' + m.date + ')' : '';
+        $('sumCrit').textContent = Number(m.critical_count || 0).toLocaleString();
+        $('sumWarn').textContent = Number(m.warning_count || 0).toLocaleString();
+        $('sumTotal').textContent = Number(m.total_events || 0).toLocaleString() + ' events logged';
+        fillChips('topApps', m.top_apps, 'app');
+        fillChips('busyFolders', m.busiest_folders, 'folder');
+      }).catch(function () { });
+  }
 
   applyDebugUi();
   load();

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v5 - a live, terminal-style logger that shows and records changes
+    SysWatch v6 - a live, terminal-style logger that shows and records changes
     on your Windows computer in real time.
 
 .DESCRIPTION
@@ -11,6 +11,19 @@
       [SVC ]  Windows services changing status, installed or removed
       [REG ]  startup / auto-run entries added, changed or removed (registry + Startup folder)
       [EVT ]  new warnings and errors in the Application and System event logs
+
+    New in v6:
+      - The live dashboard can start and stop the logger: a background
+        logger AND a terminal logger both stop cleanly when
+        <StateDir>\stop-background.flag appears (the dashboard's
+        "Stop Live Logger" button creates it). status.json always records
+        pid and mode ("background" or "terminal").
+      - Disk-Space Guard: besides -RetentionDays (14 days), the daily logs
+        are kept under -MaxLogSizeMB (default 250 MB). If they grow past
+        that, the oldest dated log files are deleted first. Today's active
+        log files are never deleted. The settings and the result of the
+        last cleanup are saved to <StateDir>\disk-guard.json for the
+        dashboard's Disk-Space Guard meter.
 
     New in v5:
       - Background mode: start with -Headless to log quietly without a
@@ -100,6 +113,12 @@
     Daily log files older than this many days are deleted at startup.
     Default: 14.
 
+.PARAMETER MaxLogSizeMB
+    v6 Disk-Space Guard: if all daily log files together are bigger than
+    this many MB, the oldest dated log files are deleted first until the
+    total is under the limit. Today's active log files are never deleted.
+    Default: 250.
+
 .PARAMETER WebhookUrl
     Address that receives a POST with each critical alert.
     Default: http://127.0.0.1:8742/api/alert (the Lighter OpenRGB app).
@@ -141,7 +160,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Path = $env:USERPROFILE,
+    [string]$Path = $(if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }),
     [switch]$IncludeAll,
     [ValidateRange(100, 60000)]
     [int]$PollMs = 1000,
@@ -154,6 +173,8 @@ param(
     [string]$LogDir = '',
     [ValidateRange(1, 36500)]
     [int]$RetentionDays = 14,
+    [ValidateRange(1, 1000000)]
+    [int]$MaxLogSizeMB = 250,
     [string]$WebhookUrl = 'http://127.0.0.1:8742/api/alert',
     [switch]$DisableWebhook,
     [ValidateRange(1, 65535)]
@@ -174,7 +195,7 @@ $script:StopFlagFile = $null
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v5'
+$script:Version = 'v6'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
@@ -1385,6 +1406,7 @@ function Write-StatusFile {
             latest_alert_file = $script:LatestFile
             alerts_log_file   = $script:JsonlFile
             alert_count       = $script:Alerts.Count
+            disk_guard        = (Get-DiskGuardInfo)
             debug             = (Get-DebugStatus)
         }
         if (-not $Running) { $status['stopped_at'] = (Format-IsoTime) }
@@ -1670,6 +1692,148 @@ function ConvertTo-CsvField {
     return $v
 }
 
+
+# =====================================================================
+#  v6: DISK-SPACE GUARD  (log retention + size cap)
+# =====================================================================
+#  Keeps the daily logs from silently filling the disk:
+#    1. Log files dated before (today - RetentionDays) are deleted.
+#    2. If all log files together are still bigger than MaxLogSizeMB,
+#       the OLDEST dated log files are deleted first, one at a time,
+#       until the total is under the limit.
+#  Today's active log files (syswatch-YYYY-MM-DD.jsonl/.csv and
+#  syswatch-debug-YYYY-MM-DD.log for today) are NEVER deleted.
+#  Only files named exactly like SysWatch logs are ever considered.
+
+$script:LastPrunedCount = 0
+$script:LastPrunedBytes = [long]0
+$script:LastPrunedAt    = ''
+
+function Get-SysWatchLogFiles {
+    param([string]$Dir)
+    $list = New-Object System.Collections.ArrayList
+    if (-not $Dir -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return ,$list }
+    foreach ($f in @(Get-ChildItem -LiteralPath $Dir -File -ErrorAction SilentlyContinue)) {
+        $m = [regex]::Match($f.Name, '^syswatch-(debug-)?(\d{4}-\d{2}-\d{2})\.(jsonl|csv|log)$')
+        if (-not $m.Success) { continue }
+        $d = [datetime]::MinValue
+        $ok = [datetime]::TryParseExact($m.Groups[2].Value, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture,
+                                        [System.Globalization.DateTimeStyles]::None, [ref]$d)
+        if (-not $ok) { continue }
+        [void]$list.Add([pscustomobject]@{ File = $f; Name = $f.Name; Date = $m.Groups[2].Value; Length = [long]$f.Length })
+    }
+    return ,$list
+}
+
+function Invoke-LogRetention {
+    param([string]$Dir, [int]$Days, [int]$MaxMB, [string]$Reason = 'manual')
+    $today = (Get-Date).ToString('yyyy-MM-dd')
+    $cutoff = (Get-Date).Date.AddDays(-$Days).ToString('yyyy-MM-dd')
+    $deleted = New-Object System.Collections.ArrayList
+    $deletedBytes = [long]0
+    $before = [long]0
+    try {
+        $files = Get-SysWatchLogFiles $Dir
+        foreach ($f in $files) { $before += $f.Length }
+        # Oldest date first, then by name.
+        $sorted = @($files | Sort-Object -Property Date, Name)
+        # Step 1: older than the retention window.
+        $kept = New-Object System.Collections.ArrayList
+        foreach ($f in $sorted) {
+            if ($f.Date -lt $cutoff -and $f.Date -ne $today) {
+                try {
+                    Remove-Item -LiteralPath $f.File.FullName -Force -ErrorAction Stop
+                    [void]$deleted.Add([ordered]@{ name = $f.Name; bytes = $f.Length; reason = 'older than ' + $Days + ' days' })
+                    $deletedBytes += $f.Length
+                    continue
+                } catch { }
+            }
+            [void]$kept.Add($f)
+        }
+        # Step 2: size cap - oldest dated files first, never today's.
+        $total = [long]0
+        foreach ($f in $kept) { $total += $f.Length }
+        $cap = [long]$MaxMB * 1MB
+        foreach ($f in $kept) {
+            if ($total -le $cap) { break }
+            if ($f.Date -eq $today) { continue }
+            try {
+                Remove-Item -LiteralPath $f.File.FullName -Force -ErrorAction Stop
+                [void]$deleted.Add([ordered]@{ name = $f.Name; bytes = $f.Length; reason = 'over the ' + $MaxMB + ' MB limit' })
+                $deletedBytes += $f.Length
+                $total -= $f.Length
+            } catch { }
+        }
+    } catch {
+        Add-RecentError 'LOG' ('Old log cleanup failed: ' + $_.Exception.Message)
+    }
+    $script:LastPrunedCount = $deleted.Count
+    $script:LastPrunedBytes = $deletedBytes
+    $script:LastPrunedAt = (Format-IsoTime)
+    if ($deleted.Count -gt 0) {
+        Write-DebugEntry -Component 'DISK' -Message ('Log cleanup (' + $Reason + '): removed ' + $deleted.Count + ' old log file(s), ' + [math]::Round($deletedBytes / 1MB, 2) + ' MB.')
+    }
+    return [ordered]@{
+        deleted       = @($deleted.ToArray())
+        deleted_count = $deleted.Count
+        deleted_bytes = $deletedBytes
+        before_bytes  = $before
+        reason        = $Reason
+    }
+}
+
+# Save the guard settings + last cleanup result so the dashboard uses the same values.
+function Save-DiskGuardSettings {
+    try {
+        if (-not $script:StatePath) { return }
+        if (-not (Test-Path -LiteralPath $script:StatePath -PathType Container)) { return }
+        $o = [ordered]@{
+            retention_days     = $RetentionDays
+            max_mb             = $MaxLogSizeMB
+            last_pruned_count  = $script:LastPrunedCount
+            last_pruned_bytes  = $script:LastPrunedBytes
+            last_pruned_at     = $script:LastPrunedAt
+        }
+        Write-FileAtomic (Join-Path $script:StatePath 'disk-guard.json') ((ConvertTo-Json -InputObject $o -Depth 3) + [char]10)
+    } catch { }
+}
+
+# Current disk usage of the daily logs (for status.json / the dashboard meter).
+function Get-DiskGuardInfo {
+    $used = [long]0
+    $count = 0
+    $dates = @{}
+    try {
+        foreach ($f in (Get-SysWatchLogFiles $script:DailyLogDir)) {
+            $used += $f.Length
+            $count++
+            $dates[$f.Date] = $true
+        }
+    } catch { }
+    $sortedDates = @($dates.Keys | Sort-Object)
+    $oldest = ''
+    $newest = ''
+    if ($sortedDates.Count -gt 0) { $oldest = [string]$sortedDates[0]; $newest = [string]$sortedDates[$sortedDates.Count - 1] }
+    $cap = [double]$MaxLogSizeMB * 1MB
+    $pct = 0.0
+    if ($cap -gt 0) { $pct = [math]::Round(100.0 * $used / $cap, 1) }
+    $st = 'ok'
+    if ($pct -ge 90) { $st = 'high' } elseif ($pct -ge 70) { $st = 'warn' }
+    return [ordered]@{
+        retention_days    = $RetentionDays
+        max_mb            = $MaxLogSizeMB
+        used_bytes        = $used
+        used_mb           = [math]::Round($used / 1MB, 2)
+        pct_used          = $pct
+        file_count        = $count
+        oldest_date       = $oldest
+        newest_date       = $newest
+        status            = $st
+        last_pruned_count = $script:LastPrunedCount
+        last_pruned_bytes = $script:LastPrunedBytes
+    }
+}
+
 # Create the log folder and delete old daily log files.
 function Initialize-DailyLogs {
     $script:DailyLogDir = Resolve-OutputDir $LogDir 'logs'
@@ -1686,27 +1850,11 @@ function Initialize-DailyLogs {
         return
     }
 
-    try {
-        $cutoff = (Get-Date).Date.AddDays(-$RetentionDays)
-        $old = @(Get-ChildItem -LiteralPath $script:DailyLogDir -File -ErrorAction Stop |
-                 Where-Object { $_.Name -match '^syswatch-(\d{4}-\d{2}-\d{2})\.(jsonl|csv)$' -or $_.Name -match '^syswatch-debug-(\d{4}-\d{2}-\d{2})\.log$' })
-        foreach ($f in $old) {
-            $fileDate = [datetime]::MinValue
-            # The date is capture group 1 of whichever pattern matched above.
-            $nameDate = ''
-            $dm = [regex]::Match($f.Name, '(\d{4}-\d{2}-\d{2})')
-            if ($dm.Success) { $nameDate = $dm.Groups[1].Value }
-            $parsed = [datetime]::TryParseExact($nameDate, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture,
-                                                [System.Globalization.DateTimeStyles]::None, [ref]$fileDate)
-            if ($parsed -and $fileDate -lt $cutoff) {
-                Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
-            }
-        }
-    } catch {
-        # Pruning is best effort; never stop SysWatch because of it.
-        Add-RecentError 'LOG' ('Old log cleanup failed: ' + $_.Exception.Message)
-    }
+    # v6: safe retention + size cap (never deletes today's active logs).
+    [void](Invoke-LogRetention -Dir $script:DailyLogDir -Days $RetentionDays -MaxMB $MaxLogSizeMB -Reason 'startup')
+    Save-DiskGuardSettings
 }
+
 
 # Write one event to today's JSONL and CSV files.
 function Write-DailyLog {
@@ -2137,6 +2285,8 @@ try {
     Write-DebugEntry -Component 'START' -Message ('SysWatch ' + $script:Version + ' starting (PID ' + $PID + ', PowerShell ' + $PSVersionTable.PSVersion + ', Debug Mode ' + $dbgStart + ', poll ' + $PollMs + ' ms, watching ' + $Path + ')')
     # v3: set up the alert hook folder + status.json (running: true).
     Initialize-AlertHook
+    # v6: now that the state folder exists, save the Disk-Space Guard settings.
+    Save-DiskGuardSettings
     # Folders whose file changes we never report (our own output).
     $script:OwnDirs = @()
     foreach ($d in @($script:StatePath, $script:ExportPath, $script:DailyLogDir)) {
@@ -2152,7 +2302,8 @@ try {
     # v5: remember the stop-request file and clear an old one from a previous run.
     if ($script:StatePath) {
         $script:StopFlagFile = Join-Path $script:StatePath 'stop-background.flag'
-        if ($script:Headless -and (Test-Path -LiteralPath $script:StopFlagFile -PathType Leaf)) {
+        # v6: clear a stale stop request for terminal mode too (the dashboard can stop either mode).
+        if (Test-Path -LiteralPath $script:StopFlagFile -PathType Leaf) {
             Remove-Item -LiteralPath $script:StopFlagFile -Force -ErrorAction SilentlyContinue
         }
     }
@@ -2205,14 +2356,14 @@ try {
 
     # The main loop: runs until Q is pressed (or Ctrl+C).
     while (-not $script:Quit) {
-        if ($script:Headless) {
-            # v5: background mode has no keyboard. Stop cleanly when asked.
-            if ($script:StopFlagFile -and (Test-Path -LiteralPath $script:StopFlagFile -PathType Leaf)) {
-                Write-DebugEntry -Component 'STOP' -Message 'Stop request found (stop-background.flag) - stopping the background logger.'
-                $script:Quit = $true
-                break
-            }
-        } else {
+        # v5/v6: stop cleanly when asked (dashboard "Stop Live Logger" or
+        # Toggle-AutoStart option 4). v6: works for background AND terminal mode.
+        if ($script:StopFlagFile -and (Test-Path -LiteralPath $script:StopFlagFile -PathType Leaf)) {
+            Write-DebugEntry -Component 'STOP' -Message 'Stop request found (stop-background.flag) - stopping SysWatch.'
+            $script:Quit = $true
+            break
+        }
+        if (-not $script:Headless) {
             Read-Hotkeys
         }
         Read-FileEvents
@@ -2330,7 +2481,7 @@ finally {
     if ($script:HookOk) {
         Write-StatusFile $false
     }
-    if ($script:Headless -and $script:StopFlagFile) {
+    if ($script:StopFlagFile) {
         Remove-Item -LiteralPath $script:StopFlagFile -Force -ErrorAction SilentlyContinue
     }
     if ($script:Logging -and $script:LogPath) {

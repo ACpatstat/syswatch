@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title SysWatch v5 - Live Log Dashboard
+title SysWatch v6 - Live Log Dashboard
 
 set "PS_EXE=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if not exist "%PS_EXE%" set "PS_EXE=pwsh.exe"

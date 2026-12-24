@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v5 live web dashboard server (read-only, localhost only).
+    SysWatch v6 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -13,14 +13,22 @@
       GET /api/debug     Debug Mode info: the "debug" section of status.json and
                          the last lines of today's logs\syswatch-debug-YYYY-MM-DD.log
                          ?limit=100 (1-2000)
+      GET /api/summary v6: plain-English "Today's Activity Summary" for one day
+                         ?date=YYYY-MM-DD (cached; fast streaming scan)
+      POST /api/logger/start  v6: start the background logger if none is running
+      POST /api/logger/stop   v6: ask the running logger to stop cleanly
+      POST /api/logs/prune    v6: run the safe log cleanup now (never today's logs)
       GET /api/export  v5: download the filtered events of one day as a file
                          ?format=csv|json&date=YYYY-MM-DD&category=ALL&q=...&alerts_only=0|1
                          (same filters as /api/events, up to 50,000 events)
 
     Safety:
       - Listens ONLY on 127.0.0.1 (this computer). Other computers cannot connect.
-      - Read-only: it never writes, changes or deletes any file.
-      - Only GET requests are answered.
+      - Mostly read-only. The only changes it can make (v6) are the three
+        POST actions above, and only when the request comes from the
+        dashboard on this computer (127.0.0.1 / localhost, same origin,
+        with the X-SysWatch-Control header). It never accepts paths or
+        commands from a request.
 
     Start it with Start-Dashboard.bat, or press W inside SysWatch.
     Stop it with Ctrl+C in its window.
@@ -45,10 +53,12 @@ param(
     [int]$Port = 8750,
     [string]$LogDir = '',
     [string]$StateDir = '',
-    [switch]$OpenBrowser
+    [switch]$OpenBrowser,
+    [int]$RetentionDays = 0,
+    [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v5'
+$script:Version = 'v6'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -112,7 +122,7 @@ function Read-DayEvents {
     try {
         $text = Read-SharedText $file
     } catch {
-        return ,$list
+        return $list
     }
     foreach ($line in ($text -split "`n")) {
         $l = $line.Trim()
@@ -124,7 +134,7 @@ function Read-DayEvents {
             # Skip a broken or half-written line.
         }
     }
-    return ,$list
+    return $list
 }
 
 function Get-QueryValue {
@@ -324,11 +334,17 @@ function Get-StatusResponse {
     # v5: how SysWatch is running (background / terminal) and Auto-Start.
     $runMode = ''
     if ($status -and $status.PSObject.Properties['mode']) { $runMode = [string]$status.mode }
-    return [ordered]@{
+    # v6: verify the logger process is really alive.
+    $ls = Get-LoggerState
+    $resp = [ordered]@{
         viewer_version = $script:Version
         running        = $running
         run_mode       = $runMode
         auto_start_enabled = (Test-AutoStartEnabled)
+        logger_running = $false
+        logger_pid     = $null
+        logger_stale_status = $false
+        disk_guard     = $null
         status         = $status
         latest_alert   = (Read-JsonFile (Join-Path $StatePath 'latest-alert.json'))
         today          = $today
@@ -343,6 +359,13 @@ function Get-StatusResponse {
         }
         dates          = @(Get-LogDates)
     }
+    $resp['running'] = [bool]$ls.running
+    $resp['logger_running'] = [bool]$ls.running
+    $resp['logger_pid'] = $ls.pid
+    $resp['run_mode'] = [string]$ls.mode
+    $resp['logger_stale_status'] = [bool]$ls.stale_status
+    $resp['disk_guard'] = (Get-DiskGuardInfo)
+    return $resp
 }
 
 # Last N lines of today's debug log (oldest first). Empty list if missing.
@@ -392,6 +415,736 @@ function Get-DebugResponse {
     }
 }
 
+# =====================================================================
+#  v6: LOGGER CONTROL, DISK-SPACE GUARD, TODAY'S ACTIVITY SUMMARY
+# =====================================================================
+
+$script:OnWindows = ($env:OS -eq 'Windows_NT')
+$script:SummaryCache = @{}
+
+function Get-Prop {
+    param($Obj, [string]$Name)
+    if ($null -eq $Obj) { return $null }
+    try {
+        if ($Obj.PSObject.Properties[$Name]) { return $Obj.PSObject.Properties[$Name].Value }
+    } catch { }
+    return $null
+}
+
+# All running SysWatch LOGGER processes (powershell/pwsh running syswatch.ps1).
+# Returns a list of @{ Pid; Mode }.
+function Get-LoggerProcesses {
+    $list = New-Object System.Collections.ArrayList
+    try {
+        if ($script:OnWindows) {
+            $procs = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction SilentlyContinue)
+            foreach ($p in $procs) {
+                $cl = [string]$p.CommandLine
+                if (-not $cl) { continue }
+                if ($cl -notmatch '(?i)(^|[\\/"\s])syswatch\.ps1(["\s]|$)') { continue }
+                if ($cl -match '(?i)viewer\.ps1') { continue }
+                $mode = 'terminal'
+                if ($cl -match '(?i)\s-Headless(\s|$)') { $mode = 'background' }
+                [void]$list.Add([pscustomobject]@{ Pid = [int]$p.ProcessId; Mode = $mode; CommandLine = $cl })
+            }
+        } else {
+            foreach ($d in @(Get-ChildItem -LiteralPath '/proc' -Directory -ErrorAction SilentlyContinue)) {
+                $procId = 0
+                if (-not [int]::TryParse($d.Name, [ref]$procId)) { continue }
+                $cl = ''
+                try { $cl = ([System.IO.File]::ReadAllText((Join-Path $d.FullName 'cmdline'))).Replace([string][char]0, ' ') } catch { continue }
+                if ($cl -notmatch '(?i)(^|[\\/"\s])syswatch\.ps1(["\s]|$)') { continue }
+                if ($cl -match '(?i)viewer\.ps1') { continue }
+                if ($cl -notmatch '(?i)pwsh|powershell') { continue }
+                $mode = 'terminal'
+                if ($cl -match '(?i)\s-Headless(\s|$)') { $mode = 'background' }
+                [void]$list.Add([pscustomobject]@{ Pid = $procId; Mode = $mode; CommandLine = $cl })
+            }
+        }
+    } catch { }
+    return $list
+}
+
+# Is this PID a live SysWatch logger? Returns the process entry or $null.
+function Test-LoggerPid {
+    param([int]$ProcId, $Known)
+    if ($ProcId -le 0) { return $null }
+    try {
+        $alive = Get-Process -Id $ProcId -ErrorAction SilentlyContinue
+        if (-not $alive) { return $null }
+    } catch { return $null }
+    $procs = $Known
+    if ($null -eq $procs) { $procs = Get-LoggerProcesses }
+    foreach ($p in $procs) { if ($p.Pid -eq $ProcId) { return $p } }
+    return $null
+}
+
+# Decide if the logger is really running. Never reports a dead PID as running.
+function Get-LoggerState {
+    $status = Read-JsonFile (Join-Path $StatePath 'status.json')
+    $procs = Get-LoggerProcesses
+    $statusPid = 0
+    $pv = Get-Prop $status 'pid'
+    if ($null -ne $pv) { [void][int]::TryParse([string]$pv, [ref]$statusPid) }
+    $claimed = [bool](Get-Prop $status 'running')
+    $found = $null
+    $verified = $false
+    if ($statusPid -gt 0) {
+        $found = Test-LoggerPid $statusPid $procs
+        if ($found) { $verified = $true }
+    }
+    if (-not $found -and $procs.Count -gt 0 -and ($claimed -or $statusPid -le 0 -or -not $status)) {
+        # status.json is missing/stale but a real SysWatch logger process exists.
+        $found = $procs[0]
+        $verified = $true
+    }
+    if (-not $found -and $procs.Count -gt 0 -and -not $claimed -and $statusPid -gt 0) {
+        # status says stopped; only trust another live logger if it is a different PID
+        # that started later (e.g. status.json belongs to an older, stopped run).
+        foreach ($p in $procs) {
+            if ($p.Pid -ne $statusPid) { $found = $p; $verified = $true; break }
+        }
+    }
+    $running = [bool]$found
+    $mode = 'stopped'
+    $loggerPid = $null
+    if ($running) {
+        $loggerPid = [int]$found.Pid
+        $m = [string](Get-Prop $status 'mode')
+        if ($verified -and $statusPid -eq $loggerPid -and ($m -eq 'background' -or $m -eq 'terminal')) { $mode = $m }
+        else { $mode = [string]$found.Mode }
+    }
+    $stale = $false
+    if ($claimed -and -not $running) { $stale = $true }
+    return [ordered]@{
+        running = $running; pid = $loggerPid; mode = $mode; stale_status = $stale
+        count = $procs.Count; status = $status
+    }
+}
+
+function Get-PowerShellExeForLogger {
+    if ($script:OnWindows) {
+        $winPs = 'C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe'
+        if ($env:SystemRoot) {
+            $alt = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+            if (Test-Path -LiteralPath $alt -PathType Leaf) { return $alt }
+        }
+        if (Test-Path -LiteralPath $winPs -PathType Leaf) { return $winPs }
+        $inHome = Join-Path $PSHOME 'powershell.exe'
+        if (Test-Path -LiteralPath $inHome -PathType Leaf) { return $inHome }
+    }
+    try {
+        $self = (Get-Process -Id $PID -ErrorAction Stop).Path
+        if ($self) { return $self }
+    } catch { }
+    $cmd = Get-Command pwsh -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return 'pwsh'
+}
+
+function Start-LoggerFromDashboard {
+    $st = Get-LoggerState
+    if ($st.running) {
+        return [ordered]@{ ok = $true; already_running = $true; started = $false; pid = $st.pid; run_mode = $st.mode
+                           message = 'The live logger is already running.' }
+    }
+    $logger = Join-Path $scriptDir 'syswatch.ps1'
+    if (-not (Test-Path -LiteralPath $logger -PathType Leaf)) {
+        return [ordered]@{ ok = $false; error = 'syswatch.ps1 was not found next to viewer.ps1.' }
+    }
+    $flag = Join-Path $StatePath 'stop-background.flag'
+    Remove-Item -LiteralPath $flag -Force -ErrorAction SilentlyContinue
+    $exe = Get-PowerShellExeForLogger
+    $loggerArgs = '-NoProfile -ExecutionPolicy Bypass -File "' + $logger + '" -Headless -LogDir "' + $LogPath + '" -StateDir "' + $StatePath + '"'
+    if ($script:OnWindows) { $loggerArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $logger + '" -Headless -LogDir "' + $LogPath + '" -StateDir "' + $StatePath + '"' }
+    try {
+        if ($script:OnWindows) {
+            [void](Start-Process -FilePath $exe -ArgumentList $loggerArgs -WorkingDirectory $scriptDir -WindowStyle Hidden -ErrorAction Stop)
+        } else {
+            [void](Start-Process -FilePath $exe -ArgumentList $loggerArgs -WorkingDirectory $scriptDir -ErrorAction Stop)
+        }
+    } catch {
+        return [ordered]@{ ok = $false; error = ('Could not start the logger: ' + $_.Exception.Message) }
+    }
+    # Wait up to ~3 s (plus a little) for the new logger to show up.
+    $deadline = (Get-Date).AddSeconds(6)
+    $st2 = Get-LoggerState
+    while (-not $st2.running -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+        $st2 = Get-LoggerState
+    }
+    if ($st2.running) {
+        return [ordered]@{ ok = $true; started = $true; already_running = $false; pid = $st2.pid; run_mode = $st2.mode
+                           message = 'Live logger started in the background.' }
+    }
+    return [ordered]@{ ok = $false; started = $false; error = 'The logger was launched but has not reported that it is running yet. Wait a few seconds and refresh.' }
+}
+
+function Set-StatusFileStopped {
+    $file = Join-Path $StatePath 'status.json'
+    try {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return }
+        $text = Read-SharedText $file
+        if (-not $text) { return }
+        $new = [regex]::Replace($text, '"running"(\s*:\s*)true', '"running"${1}false', 1)
+        if ($new -ne $text) {
+            $tmp = $file + '.viewer.tmp'
+            [System.IO.File]::WriteAllText($tmp, $new, $Utf8)
+            if ($script:OnWindows) {
+                [System.IO.File]::Replace($tmp, $file, [NullString]::Value)
+            } else {
+                [System.IO.File]::Delete($file)
+                [System.IO.File]::Move($tmp, $file)
+            }
+        }
+    } catch {
+        try { Remove-Item -LiteralPath ($file + '.viewer.tmp') -Force -ErrorAction SilentlyContinue } catch { }
+    }
+}
+
+function Stop-LoggerFromDashboard {
+    $st = Get-LoggerState
+    $flag = Join-Path $StatePath 'stop-background.flag'
+    if (-not $st.running) {
+        Remove-Item -LiteralPath $flag -Force -ErrorAction SilentlyContinue
+        if ($st.stale_status) { Set-StatusFileStopped }
+        return [ordered]@{ ok = $true; stopped = $true; already_stopped = $true; message = 'The live logger was already stopped.' }
+    }
+    if (-not (Test-Path -LiteralPath $StatePath -PathType Container)) {
+        New-Item -ItemType Directory -Path $StatePath -Force | Out-Null
+    }
+    # Ask every SysWatch logger to stop cleanly (they check this file every loop).
+    [System.IO.File]::WriteAllText($flag, 'stop from dashboard ' + (Get-Date).ToString('s'))
+    $targets = @(Get-LoggerProcesses | ForEach-Object { $_.Pid })
+    $deadline = (Get-Date).AddSeconds(8)
+    $left = @(Get-LoggerProcesses | ForEach-Object { $_ })
+    while ($left.Count -gt 0 -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+        $left = @(Get-LoggerProcesses | ForEach-Object { $_ })
+    }
+    $forced = @()
+    if ($left.Count -gt 0) {
+        # Safe fallback: only end processes that are verified SysWatch loggers.
+        foreach ($p in $left) {
+            $check = Test-LoggerPid $p.Pid $null
+            if ($check -and $targets -contains $p.Pid) {
+                try { Stop-Process -Id $p.Pid -Force -ErrorAction Stop; $forced += $p.Pid } catch { }
+            }
+        }
+        Start-Sleep -Milliseconds 500
+        $left = @(Get-LoggerProcesses | ForEach-Object { $_ })
+    }
+    if ($left.Count -eq 0) {
+        Remove-Item -LiteralPath $flag -Force -ErrorAction SilentlyContinue
+        Set-StatusFileStopped
+        $msg = 'Live logger stopped.'
+        if ($forced.Count -gt 0) { $msg = 'Live logger stopped (it did not answer the polite stop request, so it was ended).' }
+        return [ordered]@{ ok = $true; stopped = $true; already_stopped = $false; forced_pids = @($forced); message = $msg }
+    }
+    return [ordered]@{ ok = $false; stopped = $false; error = 'The logger did not stop yet. Wait a few seconds and try again.' }
+}
+
+# ---------------- Disk-Space Guard ----------------
+function Get-GuardSettings {
+    $days = 14
+    $max = 250
+    $lastCount = 0
+    $lastBytes = [long]0
+    $g = Read-JsonFile (Join-Path $StatePath 'disk-guard.json')
+    if ($g) {
+        $v = 0
+        if ([int]::TryParse([string](Get-Prop $g 'retention_days'), [ref]$v) -and $v -ge 1) { $days = $v }
+        $v = 0
+        if ([int]::TryParse([string](Get-Prop $g 'max_mb'), [ref]$v) -and $v -ge 1) { $max = $v }
+        $v = 0
+        if ([int]::TryParse([string](Get-Prop $g 'last_pruned_count'), [ref]$v)) { $lastCount = $v }
+        $lv = [long]0
+        if ([long]::TryParse([string](Get-Prop $g 'last_pruned_bytes'), [ref]$lv)) { $lastBytes = $lv }
+    }
+    if ($RetentionDays -gt 0) { $days = $RetentionDays }
+    if ($MaxLogSizeMB -gt 0) { $max = $MaxLogSizeMB }
+    return [ordered]@{ days = $days; max = $max; last_count = $lastCount; last_bytes = $lastBytes }
+}
+
+function Get-SysWatchLogFiles {
+    param([string]$Dir)
+    $list = New-Object System.Collections.ArrayList
+    if (-not $Dir -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return ,$list }
+    foreach ($f in @(Get-ChildItem -LiteralPath $Dir -File -ErrorAction SilentlyContinue)) {
+        $m = [regex]::Match($f.Name, '^syswatch-(debug-)?(\d{4}-\d{2}-\d{2})\.(jsonl|csv|log)$')
+        if (-not $m.Success) { continue }
+        $d = [datetime]::MinValue
+        $ok = [datetime]::TryParseExact($m.Groups[2].Value, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture,
+                                        [System.Globalization.DateTimeStyles]::None, [ref]$d)
+        if (-not $ok) { continue }
+        [void]$list.Add([pscustomobject]@{ FullName = $f.FullName; Name = $f.Name; Date = $m.Groups[2].Value; Length = [long]$f.Length })
+    }
+    return $list
+}
+
+function Get-DiskGuardInfo {
+    $set = Get-GuardSettings
+    $used = [long]0
+    $count = 0
+    $dates = @{}
+    foreach ($f in (Get-SysWatchLogFiles $LogPath)) { $used += $f.Length; $count++; $dates[$f.Date] = $true }
+    $sorted = @($dates.Keys | Sort-Object)
+    $oldest = ''
+    $newest = ''
+    if ($sorted.Count -gt 0) { $oldest = [string]$sorted[0]; $newest = [string]$sorted[$sorted.Count - 1] }
+    $cap = [double]$set.max * 1MB
+    $pct = 0.0
+    if ($cap -gt 0) { $pct = [math]::Round(100.0 * $used / $cap, 1) }
+    $st = 'ok'
+    if ($pct -ge 90) { $st = 'high' } elseif ($pct -ge 70) { $st = 'warn' }
+    return [ordered]@{
+        retention_days    = $set.days
+        max_mb            = $set.max
+        used_bytes        = $used
+        used_mb           = [math]::Round($used / 1MB, 2)
+        pct_used          = $pct
+        file_count        = $count
+        oldest_date       = $oldest
+        newest_date       = $newest
+        status            = $st
+        last_pruned_count = $set.last_count
+        last_pruned_bytes = $set.last_bytes
+    }
+}
+
+# Same safe retention pass as syswatch.ps1. Never deletes today's active logs.
+function Invoke-LogRetention {
+    param([string]$Reason = 'dashboard')
+    $set = Get-GuardSettings
+    $today = (Get-Date).ToString('yyyy-MM-dd')
+    $cutoff = (Get-Date).Date.AddDays(-$set.days).ToString('yyyy-MM-dd')
+    $deleted = New-Object System.Collections.ArrayList
+    $deletedBytes = [long]0
+    $before = [long]0
+    $files = Get-SysWatchLogFiles $LogPath
+    foreach ($f in $files) { $before += $f.Length }
+    $sorted = @($files | Sort-Object -Property Date, Name)
+    $kept = New-Object System.Collections.ArrayList
+    foreach ($f in $sorted) {
+        if ($f.Date -lt $cutoff -and $f.Date -ne $today) {
+            try {
+                Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop
+                [void]$deleted.Add([ordered]@{ name = $f.Name; bytes = $f.Length; reason = 'older than ' + $set.days + ' days' })
+                $deletedBytes += $f.Length
+                continue
+            } catch { }
+        }
+        [void]$kept.Add($f)
+    }
+    $total = [long]0
+    foreach ($f in $kept) { $total += $f.Length }
+    $cap = [long]$set.max * 1MB
+    foreach ($f in $kept) {
+        if ($total -le $cap) { break }
+        if ($f.Date -eq $today) { continue }
+        try {
+            Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop
+            [void]$deleted.Add([ordered]@{ name = $f.Name; bytes = $f.Length; reason = 'over the ' + $set.max + ' MB limit' })
+            $deletedBytes += $f.Length
+            $total -= $f.Length
+        } catch { }
+    }
+    try {
+        if (-not (Test-Path -LiteralPath $StatePath -PathType Container)) { New-Item -ItemType Directory -Path $StatePath -Force | Out-Null }
+        $o = [ordered]@{
+            retention_days = $set.days; max_mb = $set.max
+            last_pruned_count = $deleted.Count; last_pruned_bytes = $deletedBytes
+            last_pruned_at = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+        }
+        [System.IO.File]::WriteAllText((Join-Path $StatePath 'disk-guard.json'), ((ConvertTo-Json -InputObject $o -Depth 3) + [char]10), $Utf8)
+    } catch { }
+    $after = Get-DiskGuardInfo
+    $msg = ''
+    if ($deleted.Count -eq 0) {
+        $oldExist = $false
+        foreach ($f in $kept) { if ($f.Date -ne $today) { $oldExist = $true } }
+        if (-not $oldExist) { $msg = "All clean - no old logs needed removal. Only today's active logs are here, and those are never deleted." }
+        else { $msg = 'All clean - the older logs are within the ' + $set.days + '-day and ' + $set.max + ' MB limits.' }
+    } else {
+        $msg = 'Cleaned up ' + $deleted.Count + ' old log file(s), freeing ' + [math]::Round($deletedBytes / 1MB, 2) + " MB. Today's logs were not touched."
+    }
+    return [ordered]@{
+        ok = $true
+        deleted = @($deleted.ToArray())
+        deleted_count = $deleted.Count
+        deleted_bytes = $deletedBytes
+        before_bytes = $before
+        message = $msg
+        disk_guard = $after
+    }
+}
+
+# ---------------- Today's Activity Summary ----------------
+
+# v6: fast summary scanner (compiled once; PowerShell 5.1 and 7+ both include the C# compiler).
+$script:FastScanReady = $false
+try {
+    if (-not ('SysWatchSummaryScan' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Text;
+using System.Collections.Generic;
+
+public class SysWatchSummaryScan {
+    public long Total, Critical, Warning, EvtErrors, StartupAdds;
+    public Dictionary<string, long> ByCat = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, long> Apps = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, long> Folders = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+
+    static string Field(string line, string name, ref int from) {
+        string key = "\"" + name + "\"";
+        int i = from > 0 && from < line.Length ? line.IndexOf(key, from, StringComparison.Ordinal) : -1;
+        if (i < 0) i = line.IndexOf(key, StringComparison.Ordinal);
+        if (i < 0) return null;
+        int p = i + key.Length;
+        while (p < line.Length && (line[p] == ' ' || line[p] == ':')) p++;
+        if (p >= line.Length || line[p] != '"') { from = Math.Min(p, line.Length - 1); return ""; }
+        int start = p + 1;
+        int j = start;
+        while (j < line.Length) {
+            char c = line[j];
+            if (c == '\\') { j += 2; continue; }
+            if (c == '"') break;
+            j++;
+        }
+        if (j > line.Length) j = line.Length;
+        from = j;
+        string v = line.Substring(start, j - start);
+        if (v.IndexOf('\\') >= 0) v = v.Replace("\\\\", "\\").Replace("\\\"", "\"");
+        return v;
+    }
+
+    static void Bump(Dictionary<string, long> d, string k) {
+        if (string.IsNullOrEmpty(k)) return;
+        long n;
+        d.TryGetValue(k, out n);
+        d[k] = n + 1;
+    }
+
+    static string Parent(string path) {
+        if (string.IsNullOrEmpty(path)) return "";
+        string p = path.TrimEnd('\\', '/');
+        int k = p.LastIndexOfAny(new char[] { '\\', '/' });
+        if (k <= 0) return p;
+        string parent = p.Substring(0, k);
+        if (parent.EndsWith(":")) parent += "\\";
+        return parent;
+    }
+
+    static string[] SplitDoubleSpace(string s) {
+        var parts = new List<string>();
+        int i = 0;
+        while (i < s.Length) {
+            while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+            if (i >= s.Length) break;
+            int start = i;
+            while (i < s.Length) {
+                if (char.IsWhiteSpace(s[i]) && i + 1 < s.Length && char.IsWhiteSpace(s[i + 1])) break;
+                i++;
+            }
+            parts.Add(s.Substring(start, i - start).Trim());
+        }
+        return parts.ToArray();
+    }
+
+    public static SysWatchSummaryScan Scan(string file) {
+        var r = new SysWatchSummaryScan();
+        using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536))
+        using (var sr = new StreamReader(fs, Encoding.UTF8, true, 65536)) {
+            string line;
+            while ((line = sr.ReadLine()) != null) {
+                if (line.Length < 10) continue;
+                int pos = 30;
+                string cat = Field(line, "category", ref pos);
+                if (string.IsNullOrEmpty(cat)) continue;
+                cat = cat.ToUpperInvariant();
+                r.Total++;
+                Bump(r.ByCat, cat);
+                string act = Field(line, "action", ref pos); if (act == null) act = "";
+                act = act.ToUpperInvariant();
+                string sev = Field(line, "severity", ref pos); if (sev == null) sev = "";
+                sev = sev.ToLowerInvariant();
+                if (sev == "critical") r.Critical++;
+                else if (sev == "warning") r.Warning++;
+                if (cat == "EVT" && (sev == "error" || sev == "critical" || act == "ERROR" || act == "CRITICAL")) r.EvtErrors++;
+                if (cat == "REG" && sev == "critical") r.StartupAdds++;
+                if (cat == "PROC" || cat == "NET" || cat == "EVT" || cat == "FILE") {
+                    string detail = Field(line, "detail", ref pos); if (detail == null) detail = "";
+                    if (cat == "FILE") {
+                        string path = detail;
+                        int arrow = path.IndexOf(" -> ", StringComparison.Ordinal);
+                        if (arrow >= 0) path = path.Substring(arrow + 4);
+                        Bump(r.Folders, Parent(path.Trim()));
+                    } else {
+                        string app = "";
+                        if (cat == "PROC") {
+                            int k = detail.IndexOf(" (PID ", StringComparison.Ordinal);
+                            app = k >= 0 ? detail.Substring(0, k) : detail;
+                        } else {
+                            string[] parts = SplitDoubleSpace(detail);
+                            if (cat == "EVT" && parts.Length >= 2) app = parts[1];
+                            else if (parts.Length >= 1) app = parts[0];
+                        }
+                        app = app.Trim();
+                        if (app.Length > 60) app = app.Substring(0, 60);
+                        Bump(r.Apps, app);
+                    }
+                }
+            }
+        }
+        return r;
+    }
+}
+'@ -ErrorAction Stop
+    }
+    $script:FastScanReady = [bool]('SysWatchSummaryScan' -as [type])
+} catch {
+    $script:FastScanReady = $false
+}
+
+function Get-JsonStringField {
+    param([string]$Line, [string]$Field)
+    $m = [regex]::Match($Line, '"' + $Field + '"\s*:\s*"((?:[^"\\]|\\.)*)"')
+    if (-not $m.Success) { return '' }
+    $v = $m.Groups[1].Value
+    if ($v.IndexOf('\') -ge 0) { $v = $v.Replace('\\', '\').Replace('\"', '"') }
+    return $v
+}
+
+# Fast field reader: finds "field":" and returns the raw text up to the closing quote.
+# SysWatch writes fields in a fixed order, so a start hint keeps this quick.
+function Get-FastField {
+    param([string]$Line, [string]$Needle, [int]$From = 0)
+    # Needle is the field name, e.g. category. Accepts "category":"v" and "category": "v".
+    if ($From -lt 0 -or $From -ge $Line.Length) { $From = 0 }
+    $key = '"' + $Needle + '"'
+    $i = $Line.IndexOf($key, $From, [System.StringComparison]::Ordinal)
+    if ($i -lt 0 -and $From -gt 0) { $i = $Line.IndexOf($key, [System.StringComparison]::Ordinal) }
+    if ($i -lt 0) { return $null }
+    $p = $i + $key.Length
+    while ($p -lt $Line.Length -and ($Line[$p] -eq ' ' -or $Line[$p] -eq ':')) { $p++ }
+    if ($p -ge $Line.Length -or $Line[$p] -ne '"') {
+        # Not a string value (or malformed): report position only.
+        return ,@($p, '')
+    }
+    $p++
+    $start = $p
+    $j = $start
+    while ($j -lt $Line.Length) {
+        $c = $Line[$j]
+        if ($c -eq '\') { $j += 2; continue }
+        if ($c -eq '"') { break }
+        $j++
+    }
+    if ($j -gt $Line.Length) { $j = $Line.Length }
+    return ,@(($j), $Line.Substring($start, $j - $start))
+}
+
+function Get-ParentFolder {
+    param([string]$Path)
+    if (-not $Path) { return '' }
+    $p = $Path.TrimEnd('\', '/')
+    $k = $p.LastIndexOfAny([char[]]@('\', '/'))
+    if ($k -le 0) { return $p }
+    $parent = $p.Substring(0, $k)
+    if ($parent.EndsWith(':')) { $parent = $parent + '\' }
+    return $parent
+}
+
+function Get-TopCounts {
+    param($Table, [int]$Top = 5)
+    $out = New-Object System.Collections.ArrayList
+    $items = @($Table.GetEnumerator() | Sort-Object -Property @{ Expression = 'Value'; Descending = $true }, @{ Expression = 'Key'; Descending = $false } | Select-Object -First $Top)
+    foreach ($i in $items) { [void]$out.Add([ordered]@{ name = [string]$i.Key; count = [int]$i.Value }) }
+    return ,@($out.ToArray())
+}
+
+function Add-Count {
+    param($Table, [string]$Key)
+    if (-not $Key) { return }
+    if ($Table.ContainsKey($Key)) { $Table[$Key] = $Table[$Key] + 1 } else { $Table[$Key] = 1 }
+}
+
+function Get-SummaryResponse {
+    param($Query)
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $today = (Get-Date).ToString('yyyy-MM-dd')
+    $date = Get-QueryValue $Query 'date' $today
+    if (-not $date -or $date -notmatch '^\d{4}-\d{2}-\d{2}$') { $date = $today }
+    $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
+    $len = [long]0
+    $ticks = [long]0
+    $exists = Test-Path -LiteralPath $file -PathType Leaf
+    if ($exists) {
+        try { $fi = New-Object System.IO.FileInfo $file; $len = $fi.Length; $ticks = $fi.LastWriteTimeUtc.Ticks } catch { }
+    }
+    $key = $date + '|' + $len + '|' + $ticks
+    if ($script:SummaryCache.ContainsKey($key)) {
+        $cached = $script:SummaryCache[$key]
+        $copy = [ordered]@{}
+        foreach ($k in $cached.Keys) { $copy[$k] = $cached[$k] }
+        $copy['cached'] = $true
+        $copy['scan_ms'] = [math]::Round($sw.Elapsed.TotalMilliseconds, 1)
+        return $copy
+    }
+
+    $total = 0; $critical = 0; $warning = 0; $evtErrors = 0; $startupAdds = 0
+    $byCat = [ordered]@{ FILE = 0; PROC = 0; NET = 0; SVC = 0; REG = 0; EVT = 0 }
+    $apps = New-Object 'System.Collections.Generic.Dictionary[string,int]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $folders = New-Object 'System.Collections.Generic.Dictionary[string,int]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $nCat = 'category'
+    $nAct = 'action'
+    $nSev = 'severity'
+    $nDet = 'detail'
+    $fast = $null
+    if ($exists -and $script:FastScanReady) {
+        try { $fast = [SysWatchSummaryScan]::Scan($file) } catch { $fast = $null }
+    }
+    if ($null -ne $fast) {
+        $total = [int]$fast.Total; $critical = [int]$fast.Critical; $warning = [int]$fast.Warning
+        $evtErrors = [int]$fast.EvtErrors; $startupAdds = [int]$fast.StartupAdds
+        foreach ($k in @($byCat.Keys)) { if ($fast.ByCat.ContainsKey($k)) { $byCat[$k] = [int]$fast.ByCat[$k] } }
+        foreach ($kv in $fast.Apps.GetEnumerator()) { $apps[$kv.Key] = [int]$kv.Value }
+        foreach ($kv in $fast.Folders.GetEnumerator()) { $folders[$kv.Key] = [int]$kv.Value }
+    } elseif ($exists) {
+        $fs = $null; $sr = $null
+        try {
+            $fs = New-Object System.IO.FileStream($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,
+                  ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete), 65536)
+            $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true, 65536)
+            while ($null -ne ($line = $sr.ReadLine())) {
+                if ($line.Length -lt 10) { continue }
+                $r = Get-FastField $line $nCat 30
+                if ($null -eq $r) { continue }
+                $cat = ([string]$r[1]).ToUpperInvariant()
+                if (-not $cat) { continue }
+                $pos = [int]$r[0]
+                $total++
+                if ($byCat.Contains($cat)) { $byCat[$cat] = $byCat[$cat] + 1 }
+                $act = ''
+                $r = Get-FastField $line $nAct $pos
+                if ($null -ne $r) { $act = ([string]$r[1]).ToUpperInvariant(); $pos = [int]$r[0] }
+                $sev = ''
+                $r = Get-FastField $line $nSev $pos
+                if ($null -ne $r) { $sev = ([string]$r[1]).ToLowerInvariant(); $pos = [int]$r[0] }
+                if ($sev -eq 'critical') { $critical++ }
+                elseif ($sev -eq 'warning') { $warning++ }
+                if ($cat -eq 'EVT' -and ($sev -eq 'error' -or $sev -eq 'critical' -or $act -eq 'ERROR' -or $act -eq 'CRITICAL')) { $evtErrors++ }
+                if ($cat -eq 'REG' -and $sev -eq 'critical') { $startupAdds++ }
+                if ($cat -eq 'PROC' -or $cat -eq 'NET' -or $cat -eq 'EVT' -or $cat -eq 'FILE') {
+                    $detail = ''
+                    $r = Get-FastField $line $nDet $pos
+                    if ($null -ne $r) { $detail = [string]$r[1] }
+                    if ($detail.IndexOf('\') -ge 0) { $detail = $detail.Replace('\\', '\').Replace('\"', '"') }
+                    if ($cat -eq 'FILE') {
+                        $path = $detail
+                        $arrow = $path.IndexOf(' -> ', [System.StringComparison]::Ordinal)
+                        if ($arrow -ge 0) { $path = $path.Substring($arrow + 4) }
+                        Add-Count $folders (Get-ParentFolder $path.Trim())
+                    } else {
+                        $app = ''
+                        if ($cat -eq 'PROC') {
+                            $k = $detail.IndexOf(' (PID ', [System.StringComparison]::Ordinal)
+                            if ($k -ge 0) { $app = $detail.Substring(0, $k) } else { $app = $detail }
+                        } else {
+                            $parts = [regex]::Split($detail.Trim(), '\s{2,}')
+                            if ($cat -eq 'EVT' -and $parts.Count -ge 2) { $app = $parts[1] }
+                            elseif ($parts.Count -ge 1) { $app = $parts[0] }
+                        }
+                        $app = $app.Trim()
+                        if ($app.Length -gt 60) { $app = $app.Substring(0, 60) }
+                        Add-Count $apps $app
+                    }
+                }
+            }
+        } catch {
+        } finally {
+            if ($sr) { $sr.Dispose() } elseif ($fs) { $fs.Dispose() }
+        }
+        }
+
+    $topApps = Get-TopCounts $apps 5
+    $topFolders = Get-TopCounts $folders 5
+    $level = 'green'; $label = 'All Quiet'; $why = ''
+    $dayWord = 'today'
+    if ($date -ne $today) { $dayWord = 'on ' + $date }
+    if ($critical -gt 0) {
+        $level = 'red'; $label = 'Action Needed'
+        if ($startupAdds -gt 0) {
+            $why = [string]$critical + ' critical alert(s) ' + $dayWord + ', including ' + $startupAdds + ' new or changed Windows startup entry(ies) - check that you recognize them.'
+        } else {
+            $why = [string]$critical + ' critical alert(s) ' + $dayWord + ' - open ALERTS ONLY to see what happened.'
+        }
+    } elseif ($warning -ge 5 -or $evtErrors -ge 3) {
+        $level = 'amber'; $label = 'Worth a Look'
+        if ($evtErrors -ge 3) { $why = 'Windows recorded ' + $evtErrors + ' error events ' + $dayWord + ', which is worth a quick look.' }
+        else { $why = [string]$warning + ' warnings were logged ' + $dayWord + ', which is worth a quick look.' }
+    } else {
+        if ($total -eq 0) { $why = 'Nothing has been logged ' + $dayWord + ' yet.' }
+        else { $why = 'No critical alerts and only ' + $warning + ' warning(s) ' + $dayWord + ' - normal activity.' }
+    }
+    $headline = $total.ToString('N0') + ' events ' + $dayWord
+    if ($topApps.Count -gt 0) { $headline += ', most active app: ' + $topApps[0].name }
+    if ($topFolders.Count -gt 0) { $headline += ', busiest folder: ' + $topFolders[0].name }
+    $headline += '. ' + $critical + ' critical, ' + $warning + ' warnings.'
+
+    $result = [ordered]@{
+        date = $date
+        today = $today
+        log_file = $file
+        log_exists = [bool]$exists
+        log_bytes = $len
+        total_events = $total
+        critical_count = $critical
+        warning_count = $warning
+        evt_error_count = $evtErrors
+        startup_alert_count = $startupAdds
+        by_category = $byCat
+        top_apps = @($topApps)
+        busiest_folders = @($topFolders)
+        health = [ordered]@{ level = $level; label = $label; explanation = $why }
+        headline = $headline
+        cached = $false
+    }
+    if ($script:SummaryCache.Count -gt 20) { $script:SummaryCache.Clear() }
+    $script:SummaryCache[$key] = $result
+    $copy = [ordered]@{}
+    foreach ($k in $result.Keys) { $copy[$k] = $result[$k] }
+    $copy['scan_ms'] = [math]::Round($sw.Elapsed.TotalMilliseconds, 1)
+    return $copy
+}
+
+# Strict localhost check for the control (POST) endpoints.
+function Test-LocalPostAllowed {
+    param($Request)
+    try {
+        $remote = $Request.RemoteEndPoint
+        if ($remote -and -not [System.Net.IPAddress]::IsLoopback($remote.Address)) { return $false }
+    } catch { return $false }
+    $hostHeader = [string]$Request.Headers['Host']
+    if (-not $hostHeader) { $hostHeader = [string]$Request.UserHostName }
+    $h = $hostHeader.Trim().ToLowerInvariant()
+    $okHosts = @('127.0.0.1', 'localhost', ('127.0.0.1:' + $Port), ('localhost:' + $Port))
+    if ($okHosts -notcontains $h) { return $false }
+    $origin = [string]$Request.Headers['Origin']
+    if ($origin) {
+        $o = $origin.Trim().ToLowerInvariant()
+        $okOrigins = @(('http://127.0.0.1:' + $Port), ('http://localhost:' + $Port))
+        if ($okOrigins -notcontains $o) { return $false }
+    }
+    $site = [string]$Request.Headers['Sec-Fetch-Site']
+    if ($site -and $site -ne 'same-origin' -and $site -ne 'none') { return $false }
+    # Custom header: cross-site pages cannot send it without a CORS preflight, which we never allow.
+    if ([string]$Request.Headers['X-SysWatch-Control'] -ne '1') { return $false }
+    return $true
+}
+
 function Send-Response {
     param($Context, [int]$Code, [string]$ContentType, [byte[]]$Bytes)
     $res = $Context.Response
@@ -424,11 +1177,34 @@ function Send-Text {
 function Handle-Request {
     param($Context)
     $req = $Context.Request
-    if ($req.HttpMethod -ne 'GET' -and $req.HttpMethod -ne 'HEAD') {
-        Send-Text $Context 405 'Only GET is supported (this dashboard is read-only).'
+    $path = $req.Url.AbsolutePath
+    if ($req.HttpMethod -eq 'POST') {
+        # v6 control endpoints (localhost dashboard only).
+        $control = @('/api/logger/start', '/api/logger/stop', '/api/logs/prune')
+        if ($control -notcontains $path) {
+            Send-Text $Context 405 'POST is only supported for the logger and cleanup buttons.'
+            return
+        }
+        if (-not (Test-LocalPostAllowed $req)) {
+            Send-Json $Context 403 ([ordered]@{ ok = $false; error = 'Only the SysWatch dashboard on this computer may do this.' })
+            return
+        }
+        if ($path -eq '/api/logger/start') {
+            $r = Start-LoggerFromDashboard
+        } elseif ($path -eq '/api/logger/stop') {
+            $r = Stop-LoggerFromDashboard
+        } else {
+            $r = Invoke-LogRetention 'dashboard button'
+        }
+        $code = 200
+        if (-not $r.ok) { $code = 500 }
+        Send-Json $Context $code $r
         return
     }
-    $path = $req.Url.AbsolutePath
+    if ($req.HttpMethod -ne 'GET' -and $req.HttpMethod -ne 'HEAD') {
+        Send-Text $Context 405 'Only GET is supported for this address.'
+        return
+    }
     if ($path -eq '/' -or $path -eq '/index.html') {
         if (-not (Test-Path -LiteralPath $IndexFile -PathType Leaf)) {
             Send-Text $Context 404 ('Dashboard page not found: ' + $IndexFile)
@@ -448,6 +1224,10 @@ function Handle-Request {
     }
     if ($path -eq '/api/export') {
         Send-Export $Context $req.QueryString
+        return
+    }
+    if ($path -eq '/api/summary') {
+        Send-Json $Context 200 (Get-SummaryResponse $req.QueryString)
         return
     }
     if ($path -eq '/api/debug') {
@@ -478,7 +1258,7 @@ Write-Host ''
 Write-Host ('SysWatch ' + $script:Version + ' live dashboard running at ' + $prefix) -ForegroundColor Green
 Write-Host ('  Logs : ' + $LogPath)
 Write-Host ('  State: ' + $StatePath)
-Write-Host '  Read-only and localhost-only. Press Ctrl+C to stop.' -ForegroundColor DarkGray
+Write-Host '  Localhost-only. Press Ctrl+C to stop.' -ForegroundColor DarkGray
 Write-Host ''
 
 if ($OpenBrowser) {

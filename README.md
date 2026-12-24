@@ -1,4 +1,4 @@
-# SysWatch v5 - Live Windows System Logger & Dashboard
+# SysWatch v6 - Live Windows System Logger & Dashboard
 
 SysWatch is a terminal-style program that shows, in real time, what is
 changing on your Windows computer. It is a single PowerShell script: no
@@ -13,6 +13,27 @@ on **Windows PowerShell 5.1** (built into Windows 10/11) and **PowerShell 7+**.
   webhook POST to Lighter, and internal errors. Debug information is always saved to
   `logs\syswatch-debug-YYYY-MM-DD.log`, and the dashboard has its own **Debug: OFF/ON** button.
   See [Debug Mode](#debug-mode).
+
+**New in v6**
+
+- **Start / Stop Live Logger from the dashboard**: the header shows
+  **Logger: RUNNING (Background)**, **Logger: RUNNING (Terminal)** or
+  **Logger: STOPPED**, checked against the real SysWatch process (a dead
+  process is never shown as running). The button next to it starts the
+  hidden background logger or asks the running logger to stop cleanly
+  (`POST /api/logger/start`, `POST /api/logger/stop`, localhost dashboard only).
+- **Disk-Space Guard**: besides the 14-day retention (`-RetentionDays`),
+  all daily logs together are kept under `-MaxLogSizeMB` (default 250 MB).
+  If they grow past that, the oldest dated log files are deleted first.
+  Today's active logs are never deleted. The dashboard shows a
+  green/amber/red meter (for example `62.0 MB / 250 MB (25%) | 14-day retention`)
+  and a safe **Clean Old Logs** button (`POST /api/logs/prune`).
+- **Today's Activity Summary**: a plain-English strip at the top of the
+  dashboard with a GREEN / AMBER / RED health badge and explanation, the
+  critical and warning counts, the top 5 active apps and the 5 busiest
+  folders (click a chip to filter the list) (`GET /api/summary`).
+- Desktop shortcuts are created only on the local Desktop
+  (`C:\Users\donta\Desktop`), never in OneDrive.
 
 **New in v5**
 
@@ -129,6 +150,7 @@ are still recorded as alerts.
 | `-EmitTestAlert` | off | Right after startup, write one `TEST-ALERT` to the hook files. |
 | `-LogDir <folder>` | `<script folder>\logs` | **v4**: folder for the automatic daily logs. Relative paths are relative to the script folder. |
 | `-RetentionDays <n>` | `14` | **v4**: daily log files older than this many days are deleted at startup. |
+| `-MaxLogSizeMB <n>` | `250` | **v6**: Disk-Space Guard size cap for all daily logs together; oldest dated files are deleted first, never today's. |
 | `-WebhookUrl <url>` | `http://127.0.0.1:8742/api/alert` | **v4**: where critical alerts are POSTed. |
 | `-DisableWebhook` | off | **v4**: do not POST alerts to the webhook. |
 | `-DashboardPort <port>` | `8750` | **v4**: port of the live web dashboard opened with `W`. |
@@ -199,7 +221,8 @@ The dashboard shows:
 - A collapsible **"What do these alerts mean?"** guide for beginners.
 
 Safety: `viewer.ps1` only listens on `127.0.0.1` (this computer), is read-only
-(it never writes or deletes files), and uses no internet or CDN resources, so it
+except for the three v6 buttons (Start/Stop Live Logger and Clean Old Logs),
+which only act on SysWatch's own logger and old log files, and uses no internet or CDN resources, so it
 works offline. Stop it with `Ctrl+C` in its minimized window.
 
 `viewer.ps1` options: `-Port 8750`, `-LogDir <folder>`, `-StateDir <folder>`, `-OpenBrowser`.
@@ -210,11 +233,23 @@ works offline. Stop it with `Ctrl+C` in its minimized window.
 | `GET /api/events?limit=250&category=ALL&q=...&date=YYYY-MM-DD` | Newest matching events of that day (newest first), available log dates, and counts per category. |
 | `GET /api/status` | `state\status.json`, `state\latest-alert.json`, and today's log file sizes. |
 | `GET /api/debug?limit=100` | Debug Mode info: the `debug` section of `state\status.json` and the last lines of today's debug log (see [Debug Mode](#debug-mode)). |
+| `GET /api/summary?date=YYYY-MM-DD` | **v6**: Today's Activity Summary: totals, critical/warning counts, counts by category, `top_apps`, `busiest_folders`, `health` (`green`/`amber`/`red`) and a `headline`. Cached per file size/time. |
+| `POST /api/logger/start` | **v6**: starts `syswatch.ps1 -Headless` hidden if no logger is running; otherwise returns `already_running`. Localhost dashboard only. |
+| `POST /api/logger/stop` | **v6**: creates `state\stop-background.flag` so the logger stops cleanly (background or terminal). Localhost dashboard only. |
+| `POST /api/logs/prune` | **v6**: runs the safe cleanup now (never deletes today's logs) and reports what was removed. Localhost dashboard only. |
 | `GET /api/export?format=csv\|json&date=YYYY-MM-DD&category=ALL&q=...&alerts_only=0\|1` | **v5**: downloads the matching events of one day (up to 50,000) as `syswatch-report-<date>.csv` or `.json` (`Content-Disposition: attachment`). Uses the same filters as `/api/events`. Read-only. |
 
 `GET /api/status` also returns **v5** fields: `auto_start_enabled` (`true` if
 `SysWatch-Background.lnk` is in your Startup folder) and `run_mode`
 (`background` or `terminal`, from `status.json`).
+
+**v6** adds `logger_running` (true only if the SysWatch process is really
+alive), `logger_pid`, `logger_stale_status`, `run_mode` (`background`, `terminal` or `stopped`) and `disk_guard`
+(`retention_days`, `max_mb`, `used_bytes`, `used_mb`, `pct_used`,
+`file_count`, `oldest_date`, `newest_date`, `status` = `ok`/`warn`/`high`,
+`last_pruned_count`, `last_pruned_bytes`). The three v6 POST actions only
+work when called from the dashboard on this computer (Host/Origin must be
+`127.0.0.1` or `localhost`, plus the `X-SysWatch-Control: 1` header).
 
 ### Export Filtered Report (v5)
 
@@ -609,7 +644,7 @@ SysWatch). Delete it whenever you like while SysWatch is not running.
 | --- | --- |
 | `syswatch.ps1` | The monitor itself. |
 | `Start-SysWatch.bat` | Double-click launcher. |
-| `Create-DesktopShortcut.ps1` | Creates `SysWatch.lnk`, `SysWatch Dashboard.lnk` and (v5) `SysWatch Auto-Start.lnk` on the Desktop. |
+| `Create-DesktopShortcut.ps1` | Creates `SysWatch.lnk`, `SysWatch Dashboard.lnk` and `SysWatch Auto-Start.lnk` on the local Desktop only (never OneDrive). |
 | `Toggle-AutoStart.ps1` | **v5**: turns the Auto-Start Background Logger ON/OFF, shows its status, or opens the simple menu. |
 | `Toggle-AutoStart.bat` | **v5**: double-click to open the Auto-Start menu. |
 | `README.md` | This file. |

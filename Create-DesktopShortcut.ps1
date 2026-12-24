@@ -21,8 +21,10 @@
       powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Create-DesktopShortcut.ps1
 
     Running it again simply recreates (overwrites) the shortcut.
-    If your Desktop is synced by OneDrive, the shortcut is placed on the
-    Desktop folder Windows actually uses.
+    v6: shortcuts are ALWAYS saved to the local Desktop
+    (%USERPROFILE%\Desktop, e.g. C:\Users\donta\Desktop), never to a
+    OneDrive folder. If "My Local AI Apps" exists on the local Desktop,
+    a copy of SysWatch.lnk is refreshed there too.
 
     Works on Windows PowerShell 5.1 and PowerShell 7+. No installs needed.
 #>
@@ -39,9 +41,12 @@ if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) {
     exit 1
 }
 
-# Ask Windows where the Desktop really is (handles OneDrive Desktop).
-$desktop = [Environment]::GetFolderPath('Desktop')
-if (-not $desktop) { $desktop = Join-Path $env:USERPROFILE 'Desktop' }
+# v6: always use the LOCAL Desktop folder, never OneDrive.
+$desktop = Join-Path $env:USERPROFILE 'Desktop'
+if ($desktop -match '(?i)\\OneDrive') {
+    Write-Host "Refusing to write shortcuts into OneDrive: $desktop" -ForegroundColor Red
+    exit 1
+}
 if (-not (Test-Path -LiteralPath $desktop -PathType Container)) {
     Write-Host "Desktop folder not found: $desktop" -ForegroundColor Red
     exit 1
@@ -55,7 +60,7 @@ try {
     $lnk = $shell.CreateShortcut($shortcutPath)
     $lnk.TargetPath = $launcher
     $lnk.WorkingDirectory = $scriptDir
-    $lnk.Description = 'SysWatch v5 - Live Windows Logger'
+    $lnk.Description = 'SysWatch v6 - Live Windows Logger'
     $lnk.WindowStyle = 1
     $cmdIcon = Join-Path $env:SystemRoot 'System32\cmd.exe'
     if (Test-Path -LiteralPath $cmdIcon) { $lnk.IconLocation = $cmdIcon + ',0' }
@@ -78,7 +83,7 @@ if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
             $dlnk = $shell.CreateShortcut($dashPath)
             $dlnk.TargetPath = $dashLauncher
             $dlnk.WorkingDirectory = $scriptDir
-            $dlnk.Description = 'SysWatch v5 - Live Log Dashboard (http://127.0.0.1:8750/)'
+            $dlnk.Description = 'SysWatch v6 - Live Log Dashboard (http://127.0.0.1:8750/)'
             $dlnk.WindowStyle = 1
             if (Test-Path -LiteralPath $cmdIcon) { $dlnk.IconLocation = $cmdIcon + ',0' }
             $dlnk.Save()
@@ -96,7 +101,7 @@ if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
             $alnk = $shell.CreateShortcut($autoPath)
             $alnk.TargetPath = $autoLauncher
             $alnk.WorkingDirectory = $scriptDir
-            $alnk.Description = 'SysWatch v5 - Auto-Start Background Logger (turn ON/OFF)'
+            $alnk.Description = 'SysWatch v6 - Auto-Start Background Logger (turn ON/OFF)'
             $alnk.WindowStyle = 1
             if (Test-Path -LiteralPath $cmdIcon) { $alnk.IconLocation = $cmdIcon + ',0' }
             $alnk.Save()
@@ -104,6 +109,16 @@ if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
             Write-Host "  Starts:  $autoLauncher"
         } catch {
             Write-Host ("Could not create the Auto-Start shortcut: " + $_.Exception.Message) -ForegroundColor Yellow
+        }
+    }
+    # v6: refresh the copy in the local "My Local AI Apps" folder, if that folder exists.
+    $appsDir = Join-Path $desktop 'My Local AI Apps'
+    if ((Test-Path -LiteralPath $appsDir -PathType Container) -and ($appsDir -notmatch '(?i)\\OneDrive')) {
+        try {
+            Copy-Item -LiteralPath $shortcutPath -Destination (Join-Path $appsDir 'SysWatch.lnk') -Force -ErrorAction Stop
+            Write-Host ("Shortcut refreshed: " + (Join-Path $appsDir 'SysWatch.lnk')) -ForegroundColor Green
+        } catch {
+            Write-Host ("Could not refresh the My Local AI Apps shortcut: " + $_.Exception.Message) -ForegroundColor Yellow
         }
     }
     exit 0
