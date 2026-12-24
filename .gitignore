@@ -1,0 +1,9 @@
+# SysWatch runtime output
+*.log
+state/
+exports/
+*.tmp
+
+# Windows clutter
+Thumbs.db
+desktop.ini
