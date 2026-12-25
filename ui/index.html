@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v6.1 - Live Log Dashboard</title>
+<title>SysWatch v6.2 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -203,12 +203,23 @@
   button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
   button.mbadge.na { color: var(--muted); }
   button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
+  /* ---- v6.2: prominent quick-filter pills + live feed search ---- */
+  .quickfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .quickfilters .qlabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
+  .quickpill { border-radius: 999px; padding: 9px 20px; font-weight: bold; font-size: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
+  .quickpill[data-quick="PROC"] { color: var(--proc); }
+  .quickpill[data-quick="NET"] { color: var(--net); }
+  .quickpill[data-quick="FILE"] { color: var(--file); }
+  .quickpill[data-quick="ALERTS"] { color: var(--crit); }
+  .quickpill.active { background: #14302a; color: #ffffff; outline: 3px solid var(--accent); border-color: var(--accent); }
+  #quickSearch { flex: 1 1 260px; min-width: 180px; font-size: 15px; padding: 9px 12px; }
+  button.quickclear { padding: 8px 14px; font-weight: bold; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v6.1 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v6.2 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -298,6 +309,17 @@
     </div>
   </details>
 
+  <section class="quickfilters" id="quickFilters" aria-label="Quick filters for the live feed">
+    <span class="qlabel">Quick filters</span>
+    <button type="button" class="quickpill active" data-quick="ALL" title="Show every event">All</button>
+    <button type="button" class="quickpill" data-quick="PROC" title="Show only programs starting and stopping">Process</button>
+    <button type="button" class="quickpill" data-quick="NET" title="Show only network connections">Network</button>
+    <button type="button" class="quickpill" data-quick="FILE" title="Show only file changes">File</button>
+    <button type="button" class="quickpill" data-quick="ALERTS" title="Show only critical alerts">Alerts</button>
+    <input id="quickSearch" type="search" placeholder="Search the live feed (app, file, keyword)..." autocomplete="off" aria-label="Search the live feed">
+    <button type="button" class="quickclear" id="quickClear" title="Clear the search box">Clear</button>
+  </section>
+
   <section class="filters">
     <button class="cat active" data-cat="ALL">ALL</button>
     <button class="cat" data-cat="FILE">FILE</button>
@@ -371,7 +393,7 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v6.1 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl and .csv &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v6.2 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
 <div id="toast" role="status"></div>
 
@@ -822,6 +844,43 @@
   });
 
 
+  // ---------- v6.2: quick-filter pills + live feed search ----------
+  function syncQuickFilters() {
+    Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-quick') === state.category);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.cat'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-cat') === state.category);
+    });
+  }
+  function setFeedSearch(value) {
+    state.q = value;
+    if ($('search') && $('search').value !== value) $('search').value = value;
+    if ($('quickSearch') && $('quickSearch').value !== value) $('quickSearch').value = value;
+    var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (btn) {
+    btn.addEventListener('click', function () {
+      state.category = btn.getAttribute('data-quick');
+      syncQuickFilters();
+      var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
+    });
+  });
+  var quickSearchTimer = null;
+  $('quickSearch').addEventListener('input', function () {
+    clearTimeout(quickSearchTimer);
+    var v = $('quickSearch').value;
+    quickSearchTimer = setTimeout(function () { setFeedSearch(v); }, 120);
+  });
+  $('quickClear').addEventListener('click', function () {
+    clearTimeout(quickSearchTimer);
+    setFeedSearch('');
+    $('quickSearch').focus();
+  });
+  $('search').addEventListener('input', function () { $('quickSearch').value = $('search').value; });
+  Array.prototype.forEach.call(document.querySelectorAll('.cat'), function (btn) {
+    btn.addEventListener('click', function () { syncQuickFilters(); });
+  });
   // ---------- v5: Export Filtered Report ----------
   function csvField(v) {
     v = (v === null || v === undefined) ? '' : String(v);

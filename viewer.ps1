@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v6.1 live web dashboard server (localhost only).
+    SysWatch v6.2 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -58,7 +58,7 @@ param(
     [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v6.1'
+$script:Version = 'v6.2'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -368,6 +368,10 @@ function Get-StatusResponse {
     $resp['disk_guard'] = (Get-DiskGuardInfo)
     # v6.1: latest CPU / RAM / GPU / disk readings written by the logger.
     if ($status -and $status.PSObject.Properties['metrics']) { $resp['metrics'] = $status.metrics }
+    # v6.2: SSD-optimization telemetry from the logger (csv_live_write, flush/status intervals).
+    $resp['version'] = $script:Version
+    $resp['csv_live_write'] = $false
+    if ($status -and $status.PSObject.Properties['ssd_optimization']) { $resp['ssd_optimization'] = $status.ssd_optimization } else { $resp['ssd_optimization'] = $null }
     return $resp
 }
 

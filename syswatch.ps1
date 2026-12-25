@@ -42,7 +42,7 @@
 
     New in v4:
       - Automatic daily logs: EVERY event from all 6 streams is written, as it
-        happens, to <LogDir>\syswatch-YYYY-MM-DD.jsonl and .csv (with a
+        happens, to <LogDir>\syswatch-YYYY-MM-DD.jsonl (with a
         beginner-friendly plain-English explanation). New files start each
         day at midnight; files older than -RetentionDays are deleted.
       - Live web dashboard: press W (or run Start-Dashboard.bat) to open
@@ -105,7 +105,7 @@
     reads them. The T key does the same while SysWatch is running.
 
 .PARAMETER LogDir
-    Folder for the automatic daily logs (syswatch-YYYY-MM-DD.jsonl/.csv).
+    Folder for the automatic daily logs (syswatch-YYYY-MM-DD.jsonl).
     Default: the "logs" folder next to this script.
     Relative paths are relative to the script folder.
 
@@ -199,7 +199,7 @@ $script:StopFlagFile = $null
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v6.1'
+$script:Version = 'v6.2'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
@@ -1410,12 +1410,20 @@ function Get-DebugStatus {
 }
 
 # status.json tells other apps if SysWatch is running.
-# It is updated at start, every 5 polls, on Debug Mode changes, after
-# critical alerts, and on exit. It also contains a "debug" section.
+# v6.2: routine updates are throttled to about once every 10 seconds to
+# cut SSD writes. It is still written immediately at start, on exit/stop,
+# on Debug Mode changes, and when an alert fires (-Force).
+# It also contains a "debug" section.
+$script:StatusIntervalSec = 10
+$script:LastStatusWriteAt = $null
+$script:StatusWriteCount  = 0
 function Write-StatusFile {
-    param([bool]$Running)
+    param([bool]$Running, [switch]$Force)
     $script:StatusRunning = $Running
     if (-not $script:HookOk) { return }
+    if ($Running -and -not $Force -and $null -ne $script:LastStatusWriteAt) {
+        if (((Get-Date) - $script:LastStatusWriteAt).TotalSeconds -lt $script:StatusIntervalSec) { return }
+    }
     try {
         $status = [ordered]@{
             schema_version    = $script:SchemaVersion
@@ -1432,11 +1440,25 @@ function Write-StatusFile {
             alert_count       = $script:Alerts.Count
             disk_guard        = (Get-DiskGuardInfo)
             metrics           = $script:Metrics
+            ssd_optimization  = [ordered]@{
+                csv_live_write      = $false
+                live_log_format     = 'jsonl'
+                flush_interval_sec  = $script:FlushIntervalSec
+                flush_max_lines     = $script:FlushMaxLines
+                status_interval_sec = $script:StatusIntervalSec
+                flush_count         = $script:FlushCount
+                batched_flushes     = $script:FlushCount
+                flushed_lines       = $script:FlushedLines
+                buffered_lines      = $script:JsonlBufferLines
+                status_write_count  = ($script:StatusWriteCount + 1)
+            }
             debug             = (Get-DebugStatus)
         }
         if (-not $Running) { $status['stopped_at'] = (Format-IsoTime) }
         $json = ConvertTo-Json -InputObject $status -Depth 6
         Write-FileAtomic $script:StatusFile ($json + "`n")
+        $script:LastStatusWriteAt = Get-Date
+        $script:StatusWriteCount++
     } catch {
         $script:StatusErrors++
         if ($script:StatusErrors -le 3) {
@@ -1519,7 +1541,7 @@ function Register-CriticalAlert {
     Write-AlertHook $alert
     Send-AlertWebhook $alert
     Write-DebugEntry -Component 'ALERT' -Message ('Critical alert ' + $alert.alert_id + ' [' + $alert.category + '] ' + $alert.action + ' (' + $alert.severity + ')')
-    Write-StatusFile $script:StatusRunning
+    Write-StatusFile $script:StatusRunning -Force
 }
 
 # T hotkey (or -EmitTestAlert): write a clearly labeled fake alert so the
@@ -1542,7 +1564,7 @@ function Send-TestAlert {
         Write-Notice ('Test alert ' + $alert.alert_id + ' recorded in memory (alert hook folder unavailable).') 'Yellow'
     }
     Write-DebugEntry -Component 'ALERT' -Message ('Test alert ' + $alert.alert_id + ' written.')
-    Write-StatusFile $script:StatusRunning
+    Write-StatusFile $script:StatusRunning -Force
 }
 
 # E hotkey (or -ExportOnExit): save all critical alerts of this session as
@@ -1703,31 +1725,38 @@ function Get-EventSeverity {
 #  9. AUTOMATIC DAILY LOGS (JSONL + CSV, rotating at midnight)  (new in v4)
 # =====================================================================
 #
-#  Every event from all 6 streams is written automatically to two files
+#  Every event from all 6 streams is written automatically to one file
 #  per day in the log folder:
 #     logs\syswatch-YYYY-MM-DD.jsonl   one compact JSON object per line
-#     logs\syswatch-YYYY-MM-DD.csv     spreadsheet version, same columns
 #  Columns: timestamp, category, action, severity, detail, plain_english
-#  After midnight the next event goes into the new day's files.
+#  After midnight the next event goes into the new day's file.
 #  Files older than -RetentionDays are deleted at startup.
+#
+#  v6.2 SSD optimization:
+#   - The redundant daily .csv copy is no longer written on every event.
+#     JSONL is the single live log; the dashboard's Export CSV button
+#     (/api/export?format=csv) builds a CSV from the JSONL on demand.
+#     Older .csv logs that already exist are still counted and cleaned
+#     up by the Disk-Space Guard.
+#   - JSONL lines are collected in memory and written to disk in one
+#     batch every ~4 seconds (or sooner if 50 lines are waiting), and
+#     always flushed on a clean stop, so the SSD sees far fewer writes.
 
 $script:DailyLogDir     = $null
 $script:DailyLogOk      = $false
 $script:DailyLogErrors  = 0
 $script:DailyLogCount   = 0      # events written to the daily logs this session
-$script:DailyCsvHeader  = 'timestamp,category,action,severity,detail,plain_english'
 
-# Turn one value into a safe CSV field (quote it if it contains a comma,
-# a quote, or a line break; double any quotes inside).
-function ConvertTo-CsvField {
-    param([string]$Value)
-    if ($null -eq $Value) { return '' }
-    $v = [string]$Value
-    if ($v.IndexOfAny([char[]]@(',', '"', "`r", "`n")) -ge 0 -or $v -ne $v.Trim()) {
-        return '"' + $v.Replace('"', '""') + '"'
-    }
-    return $v
-}
+# v6.2: in-memory buffer for batched JSONL writes.
+$script:JsonlBuffer        = New-Object System.Text.StringBuilder
+$script:JsonlBufferLines   = 0
+$script:JsonlBufferDay     = ''
+$script:FlushIntervalSec   = 4
+$script:FlushMaxLines      = 50
+$script:FlushCount         = 0      # batched disk writes this session
+$script:FlushedLines       = 0      # lines actually written to disk
+$script:LastFlushAt        = Get-Date
+$script:CsvLiveWrite       = $false
 
 
 # =====================================================================
@@ -1738,7 +1767,7 @@ function ConvertTo-CsvField {
 #    2. If all log files together are still bigger than MaxLogSizeMB,
 #       the OLDEST dated log files are deleted first, one at a time,
 #       until the total is under the limit.
-#  Today's active log files (syswatch-YYYY-MM-DD.jsonl/.csv and
+#  Today's active log files (syswatch-YYYY-MM-DD.jsonl and
 #  syswatch-debug-YYYY-MM-DD.log for today) are NEVER deleted.
 #  Only files named exactly like SysWatch logs are ever considered.
 
@@ -1920,14 +1949,56 @@ function Initialize-DailyLogs {
 }
 
 
-# Write one event to today's JSONL and CSV files.
+# v6.2: write all buffered JSONL lines to disk in one append.
+function Flush-DailyLogBuffer {
+    if ($script:JsonlBufferLines -le 0) { $script:LastFlushAt = Get-Date; return }
+    if (-not $script:DailyLogOk -or -not $script:DailyLogDir) { return }
+    try {
+        $day = $script:JsonlBufferDay
+        if (-not $day) { $day = (Get-Date).ToString('yyyy-MM-dd') }
+        $jsonl = Join-Path $script:DailyLogDir ('syswatch-' + $day + '.jsonl')
+        [System.IO.File]::AppendAllText($jsonl, $script:JsonlBuffer.ToString(), $script:Utf8NoBom)
+        $script:FlushCount++
+        $script:FlushedLines += $script:JsonlBufferLines
+        [void]$script:JsonlBuffer.Clear()
+        $script:JsonlBufferLines = 0
+        $script:JsonlBufferDay = ''
+    } catch {
+        $script:DailyLogErrors++
+        if ($script:DailyLogErrors -le 3) {
+            Write-Notice ('Daily log write failed: ' + $_.Exception.Message) 'Red'
+        }
+        Add-RecentError 'LOG' ('Daily log write failed: ' + $_.Exception.Message)
+        # Drop the buffer only if it grows unreasonably (disk full / locked file).
+        if ($script:JsonlBufferLines -gt 20000) {
+            [void]$script:JsonlBuffer.Clear()
+            $script:JsonlBufferLines = 0
+            $script:JsonlBufferDay = ''
+        }
+    }
+    $script:LastFlushAt = Get-Date
+}
+
+# v6.2: called often from the main loop; flushes when the interval passed
+# or when enough lines are waiting.
+function Update-DailyLogFlush {
+    if ($script:JsonlBufferLines -le 0) { return }
+    if ($script:JsonlBufferLines -ge $script:FlushMaxLines -or
+        ((Get-Date) - $script:LastFlushAt).TotalSeconds -ge $script:FlushIntervalSec) {
+        Flush-DailyLogBuffer
+    }
+}
+
+# Queue one event for today's JSONL file (written in batches, v6.2).
 function Write-DailyLog {
     param([string]$Tag, [string]$Action, [string]$Detail, [datetime]$Time)
     if (-not $script:DailyLogOk) { return }
     try {
         $day = (Get-Date).ToString('yyyy-MM-dd')     # today's date -> rotates at midnight
-        $jsonl = Join-Path $script:DailyLogDir ('syswatch-' + $day + '.jsonl')
-        $csv   = Join-Path $script:DailyLogDir ('syswatch-' + $day + '.csv')
+        # Day changed while lines were waiting: write them to the old day's file first.
+        if ($script:JsonlBufferLines -gt 0 -and $script:JsonlBufferDay -and $script:JsonlBufferDay -ne $day) {
+            Flush-DailyLogBuffer
+        }
 
         $plain = Get-PlainEnglishExplanation $Tag $Action $Detail
         $sev   = Get-EventSeverity $Tag $Action $Detail
@@ -1944,21 +2015,11 @@ function Write-DailyLog {
             plain_english = $plain
         }
         $line = ConvertTo-Json -InputObject $obj -Depth 3 -Compress
-        [System.IO.File]::AppendAllText($jsonl, $line + "`n", $script:Utf8NoBom)
-
-        # New (or empty) CSV file: start it with the header row.
-        $needHeader = $true
-        if ([System.IO.File]::Exists($csv)) {
-            if ((New-Object System.IO.FileInfo $csv).Length -gt 0) { $needHeader = $false }
-        }
-        $row = (ConvertTo-CsvField $stamp) + ',' + (ConvertTo-CsvField $Tag) + ',' +
-               (ConvertTo-CsvField $Action) + ',' + (ConvertTo-CsvField $sev) + ',' +
-               (ConvertTo-CsvField $det) + ',' + (ConvertTo-CsvField $plain)
-        $text = ''
-        if ($needHeader) { $text = $script:DailyCsvHeader + "`r`n" }
-        $text += $row + "`r`n"
-        [System.IO.File]::AppendAllText($csv, $text, $script:Utf8NoBom)
+        [void]$script:JsonlBuffer.Append($line + "`n")
+        $script:JsonlBufferLines++
+        $script:JsonlBufferDay = $day
         $script:DailyLogCount++
+        if ($script:JsonlBufferLines -ge $script:FlushMaxLines) { Flush-DailyLogBuffer }
     } catch {
         $script:DailyLogErrors++
         if ($script:DailyLogErrors -le 3) {
@@ -2300,7 +2361,7 @@ function Switch-DebugMode {
         Write-DebugEntry -Component 'DEBUG' -Message 'Debug Mode turned OFF with the D key.'
         Write-Notice ('Debug Mode OFF - debug lines are still saved to ' + (Join-Path $script:DailyLogDir 'syswatch-debug-YYYY-MM-DD.log')) 'Cyan'
     }
-    Write-StatusFile $script:StatusRunning
+    Write-StatusFile $script:StatusRunning -Force
 }
 
 # How much RAM (MB) this PowerShell process is using right now.
@@ -2442,6 +2503,7 @@ function Write-ThresholdAlert {
     if (-not (Test-RuleCooldown $Rule)) { return }
     try {
         Write-Event 'SYS' $Action $Sentence (Get-Date)
+        Write-StatusFile $script:StatusRunning -Force   # v6.2: alerts update status.json right away
         Write-DebugEntry -Component 'SYS' -Message ('Threshold alert ' + $Action + ': ' + $Sentence)
     } catch {
         Add-RecentError 'SYS' $_.Exception.Message
@@ -2577,7 +2639,7 @@ try {
         Write-Notice ('Alert hook ON -> ' + $script:StatePath + '  (latest-alert.json, alerts.jsonl, status.json)') 'DarkCyan'
     }
     if ($script:DailyLogOk) {
-        Write-Notice ('Auto-log ON -> ' + $script:DailyLogDir + '  (syswatch-YYYY-MM-DD.jsonl + .csv, kept ' + $RetentionDays + ' days)') 'DarkCyan'
+        Write-Notice ('Auto-log ON -> ' + $script:DailyLogDir + '  (syswatch-YYYY-MM-DD.jsonl, kept ' + $RetentionDays + ' days)') 'DarkCyan'
     }
     if (-not $DisableWebhook) {
         Write-Notice ('Webhook: critical alerts are also POSTed to ' + $WebhookUrl + ' (silent if not running)') 'DarkCyan'
@@ -2719,8 +2781,12 @@ try {
                 }
             }
             # Keep status.json (with its debug section) fresh for the dashboard.
-            if ((($script:PollCount % 5) -eq 0) -or $slowPoll -or ($script:PollCount -eq 1)) { Write-StatusFile $true }
+            # v6.2: Write-StatusFile throttles routine updates to every ~10 seconds.
+            Write-StatusFile $true
         }
+
+        # v6.2: batched JSONL writes (every ~4 seconds or 50 buffered lines).
+        Update-DailyLogFlush
 
         # Short sleep keeps CPU usage low while staying responsive.
         Start-Sleep -Milliseconds 100
@@ -2746,9 +2812,11 @@ finally {
     if ($ExportOnExit -and $script:Alerts.Count -gt 0) {
         Export-Alerts 'Export on exit'
     }
+    # v6.2: write any buffered events before marking SysWatch stopped.
+    try { Flush-DailyLogBuffer } catch { }
     Write-DebugEntry -Component 'STOP' -Message ('SysWatch stopping after ' + $script:PollCount + ' polls and ' + $script:TotalEvents + ' events.')
     if ($script:HookOk) {
-        Write-StatusFile $false
+        Write-StatusFile $false -Force
     }
     if ($script:StopFlagFile) {
         Remove-Item -LiteralPath $script:StopFlagFile -Force -ErrorAction SilentlyContinue
