@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v6.2 - Live Log Dashboard</title>
+<title>SysWatch v6.3 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -203,7 +203,7 @@
   button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
   button.mbadge.na { color: var(--muted); }
   button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
-  /* ---- v6.2: prominent quick-filter pills + live feed search ---- */
+  /* ---- v6.3: prominent quick-filter pills + live feed search ---- */
   .quickfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .quickfilters .qlabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
   .quickpill { border-radius: 999px; padding: 9px 20px; font-weight: bold; font-size: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
@@ -214,12 +214,60 @@
   .quickpill.active { background: #14302a; color: #ffffff; outline: 3px solid var(--accent); border-color: var(--accent); }
   #quickSearch { flex: 1 1 260px; min-width: 180px; font-size: 15px; padding: 9px 12px; }
   button.quickclear { padding: 8px 14px; font-weight: bold; }
+  /* ---- v6.3: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
+  .ssdbadge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
+    font-size: 12px; background: #0e2618; color: #c9f5dc; border: 1px solid #1f7a55; white-space: nowrap;
+  }
+  .ssdbadge b { color: #ffffff; }
+  .ssdbadge .ssdmode { color: var(--accent); font-weight: bold; }
+  .ssdbadge.warn { background: #2a2408; border-color: #6b5a12; }
+  .ssdbadge.high { background: #2e1012; border-color: #7a2a2e; }
+  .exportfiltered { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; padding-left: 12px; border-left: 1px solid var(--line); }
+  .exportfiltered .qlabel { margin-right: 2px; }
+  button.fexport { border-color: #1f7a55; color: var(--accent); font-weight: bold; padding: 8px 14px; }
+  button.fexport:hover { background: #0f3b2a; }
+  #exportFilteredInfo { color: var(--muted); font-size: 12px; }
+  tr.evrow { cursor: pointer; }
+  tr.evrow:hover td { background: #18283a; }
+  tr.evrow:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+  tr.evrow.selected td { background: #14302a; box-shadow: inset 0 -1px 0 var(--accent); }
+  tr.evrow.selected td:first-child { box-shadow: inset 3px 0 0 var(--accent), inset 0 -1px 0 var(--accent); }
+  .feedhint { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+  .drawer-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 40; opacity: 0; pointer-events: none; transition: opacity .18s ease; }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .inspector {
+    position: fixed; top: 0; right: 0; height: 100%; width: 460px; max-width: 94vw; z-index: 41;
+    background: #0f1720; border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45);
+    transform: translateX(105%); transition: transform .2s ease; display: flex; flex-direction: column;
+  }
+  .inspector.open { transform: translateX(0); }
+  .inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); background: #0d131a; }
+  .inspector-head h2 { margin: 0; font-size: 17px; color: var(--accent); }
+  .inspector-head .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  button.iclose { font-size: 16px; font-weight: bold; padding: 4px 12px; }
+  .inspector-body { padding: 16px 18px 30px; overflow: auto; flex: 1 1 auto; }
+  .inspector-kind { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .inspector-kind .kind { font-weight: bold; font-size: 15px; }
+  .inspector-summary { font-size: 15px; line-height: 1.5; color: #e6eef5; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 14px; margin: 0 0 10px; }
+  .inspector-context { color: #c3d1dd; line-height: 1.5; margin: 0 0 14px; }
+  .inspector-context .watch { color: var(--warn); }
+  dl.kv { display: grid; grid-template-columns: 150px 1fr; gap: 0; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  dl.kv dt { background: var(--panel2); color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  dl.kv dd { margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--line); word-break: break-all; color: #e6eef5; }
+  dl.kv dt:last-of-type, dl.kv dd:last-of-type { border-bottom: none; }
+  .inspector-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .inspector-actions .copymsg { color: var(--accent); font-size: 12px; }
+  details.iraw { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  details.iraw summary { cursor: pointer; color: var(--file); font-weight: bold; }
+  details.iraw pre { white-space: pre-wrap; word-break: break-all; color: #c3d1dd; font-size: 12px; margin: 8px 0 2px; }
+  .inspector-nav { color: var(--muted); font-size: 12px; margin-top: 12px; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v6.2 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v6.3 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -232,6 +280,7 @@
       <button id="loggerBtn" title="Start or stop the SysWatch live logger (runs hidden in the background)">Start Live Logger</button>
     </span>
     <button class="bundle" id="bundleBtn" title="Download one zip file with SysWatch status, today's summary, Needs Attention items, recent events and the debug log tail">Export Diagnostic Bundle</button>
+    <span id="ssdBadge" class="ssdbadge" title="Log folder usage compared with the Disk-Space Guard size limit, and how SysWatch writes logs (SSD-friendly = JSONL only, written in small batches).">Storage &amp; SSD Mode: checking...</span>
     <span id="autoStartPill" class="pill small unknown" title="Is the SysWatch background logger set to start automatically when you sign in to Windows? Change it with Toggle-AutoStart.bat.">Auto-Start: ?</span>
     <span id="refreshInfo" class="meta">live - refreshes every 1.5 s</span>
   </div>
@@ -318,6 +367,12 @@
     <button type="button" class="quickpill" data-quick="ALERTS" title="Show only critical alerts">Alerts</button>
     <input id="quickSearch" type="search" placeholder="Search the live feed (app, file, keyword)..." autocomplete="off" aria-label="Search the live feed">
     <button type="button" class="quickclear" id="quickClear" title="Clear the search box">Clear</button>
+    <span class="exportfiltered" id="exportFiltered" aria-label="Export the filtered live feed">
+      <span class="qlabel">Export Filtered</span>
+      <button type="button" class="fexport" id="exportFilteredCsv" title="Download only the events that match the active quick filter and search box, as a CSV spreadsheet">CSV</button>
+      <button type="button" class="fexport" id="exportFilteredJsonl" title="Download only the events that match the active quick filter and search box, as JSONL (one JSON event per line)">JSONL</button>
+      <span id="exportFilteredInfo"></span>
+    </span>
   </section>
 
   <section class="filters">
@@ -338,7 +393,8 @@
     <span class="meta" id="shownInfo"></span>
   </section>
 
-  <div class="debughint" id="debugHint" style="display:none">Debug Mode: click any row to inspect its raw JSON.</div>
+  <div class="debughint" id="debugHint" style="display:none">Debug Mode is on. Click any row to open the Event Inspector (the raw JSON is inside it).</div>
+  <div class="feedhint">Tip: click any row (or select it and press Enter) to open the Event Inspector and see what happened in plain English.</div>
 
   <div class="tablewrap">
     <table>
@@ -393,8 +449,33 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v6.2 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v6.3 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
+<div id="inspectorBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
+<aside id="eventInspector" class="inspector" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle" aria-hidden="true">
+  <div class="inspector-head">
+    <div>
+      <h2 id="inspectorTitle">Event Inspector</h2>
+      <div class="sub">What happened, explained in plain English</div>
+    </div>
+    <button type="button" class="iclose" id="inspectorClose" title="Close (Esc)" aria-label="Close the Event Inspector">X</button>
+  </div>
+  <div class="inspector-body">
+    <div class="inspector-kind" id="inspectorKind"></div>
+    <p class="inspector-summary" id="inspectorSummary"></p>
+    <p class="inspector-context" id="inspectorContext"></p>
+    <dl class="kv" id="inspectorDetails"></dl>
+    <div class="inspector-actions">
+      <button type="button" id="inspectorCopy" title="Copy these details to the clipboard">Copy Details</button>
+      <span class="copymsg" id="inspectorCopyMsg"></span>
+    </div>
+    <details class="iraw" id="inspectorRawWrap">
+      <summary>Raw JSON (exactly as stored in the log)</summary>
+      <pre id="inspectorRaw"></pre>
+    </details>
+    <div class="inspector-nav">Press Esc, click X, or click outside this panel to close it. The live feed keeps updating.</div>
+  </div>
+</aside>
 <div id="toast" role="status"></div>
 
 <script>
@@ -632,7 +713,7 @@
       var isOpen = state.debug && openRaw[key];
       var reasons = matchReasons(e);
       var attn = (state.category === 'NEEDS');
-      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + (reasons.length ? ' watchhit' : '') + (attn ? ' attention' : '') + '" data-idx="' + idx + '">' +
+      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + (reasons.length ? ' watchhit' : '') + (attn ? ' attention' : '') + (inspectorKey && inspectorKey === key ? ' selected' : '') + '" data-idx="' + idx + '" tabindex="0" title="Click to open the Event Inspector" aria-label="Open the Event Inspector for this event">' +
         '<td class="time" title="' + esc(e.timestamp) + '">' + esc(fmtTime(e.timestamp)) + '</td>' +
         '<td><span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span>' + (reasons.length ? '<span class="wtag" title="' + esc(reasons.join(' ')) + '">WATCH</span>' : '') + '</td>' +
         '<td><span class="a-badge">' + esc(e.action) + '</span><span class="sev ' + esc(sev) + '">' + esc(sev) + '</span></td>' +
@@ -784,6 +865,8 @@
       renderLogger(res[1]);
       renderDisk(res[1].disk_guard);
       renderMetrics(res[1]);
+      renderSsdBadge(res[1]);
+      updateExportFilteredInfo();
       loadNeedsCount();
       loadSummary(false);
       loadDayAll(false);
@@ -823,17 +906,7 @@
     var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
     if (state.debug && wasPaused) { state.paused = false; loadDebug(); state.paused = true; }
   });
-  $('rows').addEventListener('click', function (ev) {
-    if (!state.debug) return;
-    var tr = ev.target;
-    while (tr && tr !== this && tr.tagName !== 'TR') tr = tr.parentNode;
-    if (!tr || tr.tagName !== 'TR' || !tr.classList.contains('evrow')) return;
-    var e = currentEvents[Number(tr.getAttribute('data-idx'))];
-    if (!e) return;
-    var key = eventKey(e);
-    if (openRaw[key]) delete openRaw[key]; else openRaw[key] = true;
-    renderEvents({ events: currentEvents, counts: null, _keep: true });
-  });
+  // v6.3: clicking a row opens the Event Inspector (see below).
 
   $('pauseBtn').addEventListener('click', function () {
     state.paused = !state.paused;
@@ -844,7 +917,7 @@
   });
 
 
-  // ---------- v6.2: quick-filter pills + live feed search ----------
+  // ---------- v6.3: quick-filter pills + live feed search ----------
   function syncQuickFilters() {
     Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-quick') === state.category);
@@ -1179,6 +1252,326 @@
       toast('Could not download the diagnostic bundle. Is viewer.ps1 running?', true);
     });
   });
+
+
+  // ---------- v6.3: Plain-English Event Inspector ----------
+  var inspectorKey = '';        // event key of the row shown in the drawer
+  var inspectorEvent = null;    // the event object shown in the drawer
+  var inspectorReturnFocus = null;
+
+  function markSelectedRow() {
+    Array.prototype.forEach.call(document.querySelectorAll('#rows tr.evrow'), function (tr) {
+      var e = currentEvents[Number(tr.getAttribute('data-idx'))];
+      tr.classList.toggle('selected', !!(e && inspectorKey && eventKey(e) === inspectorKey));
+    });
+  }
+  function splitEndpoint(ep) {
+    ep = String(ep || '').trim();
+    var m = /^\[([^\]]+)\]:(\d+)$/.exec(ep);
+    if (m) return { ip: m[1], port: m[2] };
+    m = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$/.exec(ep);
+    if (m) return { ip: m[1], port: m[2] };
+    m = /^(\d{1,3}(?:\.\d{1,3}){3}|\[[^\]]+\]|[0-9a-fA-F:]+)$/.exec(ep);
+    if (m) return { ip: m[1].replace(/^\[|\]$/g, ''), port: '' };
+    return { ip: ep, port: '' };
+  }
+  function parseEvent(e) {
+    var cat = String(e.category || '').toUpperCase();
+    var detail = String(e.detail || '').trim();
+    var out = { pid: '', process: '', path: '', path2: '', local: null, remote: null, listen: null, state: '', service: '', change: '' };
+    var m;
+    m = /\bPID\s+(\d+)/i.exec(detail);
+    if (m) out.pid = m[1];
+    if (e.pid !== undefined && e.pid !== null && e.pid !== '') out.pid = String(e.pid);
+    if (cat === 'PROC') {
+      m = /^(.*?)\s*\(PID\s+\d+\)\s*(.*)$/i.exec(detail);
+      if (m) { out.process = m[1].trim(); out.path = m[2].trim(); }
+      else { out.process = detail; }
+    } else if (cat === 'FILE') {
+      m = /^(.*?)\s+->\s+(.*)$/.exec(detail);
+      if (m) { out.path = m[1].trim(); out.path2 = m[2].trim(); }
+      else { out.path = detail; }
+    } else if (cat === 'NET') {
+      m = /^(.*?)\s+listening on\s+(\S+)\s*$/i.exec(detail);
+      if (m) { out.process = m[1].trim(); out.listen = splitEndpoint(m[2]); }
+      else {
+        m = /^(.*?)\s\s+(\S+)\s+->\s+(\S+)(?:\s+\(([^)]*)\))?\s*$/.exec(detail);
+        if (m) {
+          out.process = m[1].trim();
+          out.local = splitEndpoint(m[2]);
+          out.remote = splitEndpoint(m[3]);
+          out.state = m[4] || '';
+        } else {
+          m = /^(\S+)\s\s+(.*)$/.exec(detail);
+          out.process = m ? m[1] : '';
+        }
+      }
+    } else if (cat === 'SVC') {
+      m = /^(.*?)\s\s+(.*)$/.exec(detail);
+      if (m) { out.service = m[1].trim(); out.change = m[2].trim(); } else { out.service = detail; }
+    }
+    if (e.process) out.process = String(e.process);
+    if (e.path) out.path = String(e.path);
+    return out;
+  }
+  function fmtLocalCst(ts) {
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts || '');
+    try {
+      return d.toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ' CT';
+    } catch (err) {
+      return String(ts);
+    }
+  }
+  function kindOf(cat) {
+    if (cat === 'PROC') return 'Process';
+    if (cat === 'NET') return 'Network';
+    if (cat === 'FILE') return 'File';
+    if (cat === 'REG' || cat === 'EVT') return 'Alert';
+    if (cat === 'SVC') return 'Service';
+    if (cat === 'SYS') return 'Alert';
+    return cat || 'Event';
+  }
+  function inspectorExplain(e, p) {
+    var cat = String(e.category || '').toUpperCase();
+    var act = String(e.action || '').toUpperCase();
+    var sev = String(e.severity || '').toLowerCase();
+    var who = p.process ? p.process : 'A program';
+    var summary = String(e.plain_english || '').trim();
+    var context = '';
+    var watch = '';
+    if (cat === 'PROC') {
+      if (!summary) summary = (act === 'STOPPED' ? 'A program stopped running: ' : 'A program started running: ') + (p.process || String(e.detail || ''));
+      context = 'A process is a program that is running. Windows gives each running program a number called a PID, so it can tell them apart. ' +
+        (act === 'STOPPED' ? 'This one closed or ended.' : 'This one just began running.') +
+        (p.path ? ' The program file is ' + p.path + '.' : '');
+      watch = 'Worth a look if you do not recognize this program, especially if it started right after you opened a download or an email attachment.';
+    } else if (cat === 'NET') {
+      if (p.listen) {
+        if (!summary) summary = who + ' started waiting for incoming network connections on ' + p.listen.ip + (p.listen.port ? ' port ' + p.listen.port : '') + '.';
+        context = 'Listening means the program opened a door (a port) so other computers or programs can connect to it. ' +
+          (p.listen.ip === '127.0.0.1' || p.listen.ip === '::1' ? 'This address (127.0.0.1) is your own computer only, so outside computers cannot reach it.' : 'Check that you expect this program to accept connections.');
+        watch = 'Worth a look if an unknown program suddenly starts listening on a new port.';
+      } else {
+        var remote = p.remote ? p.remote.ip + (p.remote.port ? ' port ' + p.remote.port : '') : '';
+        if (!summary) summary = (act === 'CLOSED' ? 'A network connection was closed: ' : 'A program opened a network connection: ') + who + (remote ? ' with ' + remote : '') + '.';
+        context = who + (act === 'CLOSED' ? ' ended a network connection' : ' talked over the network') +
+          (remote ? ' with the remote computer at ' + p.remote.ip + (p.remote.port ? ' (remote port ' + p.remote.port + ')' : '') : '') + '. ' +
+          'The remote IP is the address of the other computer on the internet or your home network; the port is like a numbered channel (443 usually means secure web traffic).' +
+          (p.local ? ' Your side of the connection was ' + p.local.ip + (p.local.port ? ' port ' + p.local.port : '') + '.' : '');
+        watch = 'Worth a look if an unknown program connects to strange addresses.';
+      }
+    } else if (cat === 'FILE') {
+      var verb = { CREATED: 'created', MODIFIED: 'changed', DELETED: 'deleted', RENAMED: 'renamed or moved' }[act] || 'changed';
+      if (!summary) summary = 'A file or folder was ' + verb + ': ' + (p.path || String(e.detail || ''));
+      context = 'Something on your computer ' + verb + ' this file or folder' + (p.path2 ? ' (old name: ' + p.path + ', new name: ' + p.path2 + ')' : '') +
+        '. Apps often save settings and temporary files in the background, so most file changes are normal.';
+      watch = 'Worth a look if lots of files are renamed or deleted quickly, or files appear where you did not expect them.';
+    } else if (cat === 'REG' || cat === 'EVT') {
+      if (!summary) summary = 'Windows recorded an alert: ' + String(e.detail || '');
+      context = (cat === 'REG')
+        ? 'This is a change to the Windows Registry (where Windows and programs keep their settings). A new startup entry means a program set itself to run when Windows starts.'
+        : 'This comes from the Windows Event Log, where Windows records warnings and errors from the system and from programs.';
+      watch = (sev === 'critical' || sev === 'error') ? 'This one is marked ' + sev + ', so it deserves a look, especially if it keeps repeating.' : 'Single warnings are often harmless; repeated ones are worth checking.';
+    } else if (cat === 'SYS') {
+      if (!summary) summary = String(e.detail || '');
+      context = 'SysWatch noticed that a part of your computer (CPU, RAM, GPU or disk) was very busy or nearly full.';
+      watch = 'Usually fine during games, updates or AI work; a problem only if it stays high while you are doing nothing.';
+    } else if (cat === 'SVC') {
+      if (!summary) summary = 'A Windows service changed: ' + String(e.detail || '');
+      context = 'Services are background programs that Windows runs without a window, like printing, updates or audio.' + (p.change ? ' Change: ' + p.change + '.' : '');
+      watch = 'Worth a look if a new service appears that you did not install.';
+    } else {
+      if (!summary) summary = String(e.detail || 'An event was logged.');
+      context = 'SysWatch logged this event on your computer.';
+    }
+    return { summary: summary, context: context, watch: watch };
+  }
+  function inspectorRows(e, p) {
+    var cat = String(e.category || '').toUpperCase();
+    var rows = [];
+    rows.push(['Category', cat + ' (' + kindOf(cat) + ')']);
+    rows.push(['Action', String(e.action || '')]);
+    rows.push(['Severity', String(e.severity || '')]);
+    rows.push(['Local time (CT)', fmtLocalCst(e.timestamp)]);
+    rows.push(['Logged timestamp', String(e.timestamp || '')]);
+    if (p.pid) rows.push(['PID', p.pid]);
+    if (p.process) rows.push(['Process / App', p.process]);
+    if (p.service) rows.push(['Service', p.service]);
+    if (p.change) rows.push(['Status change', p.change]);
+    if (p.path) rows.push([p.path2 ? 'Old file path' : 'File path', p.path]);
+    if (p.path2) rows.push(['New file path', p.path2]);
+    if (p.remote) {
+      rows.push(['Remote IP', p.remote.ip]);
+      if (p.remote.port) rows.push(['Remote port', p.remote.port]);
+    }
+    if (p.local) rows.push(['Local IP / port', p.local.ip + (p.local.port ? ':' + p.local.port : '')]);
+    if (p.listen) rows.push(['Listening on', p.listen.ip + (p.listen.port ? ' port ' + p.listen.port : '')]);
+    if (p.state) rows.push(['Connection state', p.state]);
+    rows.push(['Detail', String(e.detail || '')]);
+    return rows;
+  }
+  function openInspector(e, fromEl) {
+    if (!e) return;
+    inspectorEvent = e;
+    inspectorKey = eventKey(e);
+    if (fromEl) inspectorReturnFocus = fromEl;
+    var cat = String(e.category || '').toUpperCase();
+    var sev = String(e.severity || '').toLowerCase();
+    var p = parseEvent(e);
+    var x = inspectorExplain(e, p);
+    $('inspectorKind').innerHTML = '<span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span><span class="kind">' + esc(kindOf(cat)) + ' event</span>' +
+      '<span class="a-badge">' + esc(e.action) + '</span><span class="sev ' + esc(sev) + '">' + esc(sev) + '</span>';
+    $('inspectorSummary').textContent = x.summary;
+    $('inspectorContext').innerHTML = esc(x.context) + (x.watch ? ' <span class="watch">' + esc(x.watch) + '</span>' : '');
+    var rows = inspectorRows(e, p);
+    $('inspectorDetails').innerHTML = rows.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('');
+    var raw = '';
+    try { raw = JSON.stringify(e, null, 2); } catch (err) { raw = String(e); }
+    $('inspectorRaw').textContent = raw;
+    $('inspectorCopyMsg').textContent = '';
+    var d = $('eventInspector');
+    d.classList.add('open');
+    d.setAttribute('aria-hidden', 'false');
+    $('inspectorBackdrop').classList.add('open');
+    markSelectedRow();
+    try { $('inspectorClose').focus({ preventScroll: true }); } catch (err2) { $('inspectorClose').focus(); }
+  }
+  function inspectorIsOpen() { return $('eventInspector').classList.contains('open'); }
+  function closeInspector() {
+    if (!inspectorIsOpen()) return;
+    $('eventInspector').classList.remove('open');
+    $('eventInspector').setAttribute('aria-hidden', 'true');
+    $('inspectorBackdrop').classList.remove('open');
+    inspectorKey = '';
+    inspectorEvent = null;
+    markSelectedRow();
+    if (inspectorReturnFocus && document.body.contains(inspectorReturnFocus)) {
+      try { inspectorReturnFocus.focus({ preventScroll: true }); } catch (err) { }
+    }
+    inspectorReturnFocus = null;
+  }
+  function rowFromTarget(target, root) {
+    var tr = target;
+    while (tr && tr !== root && tr.tagName !== 'TR') tr = tr.parentNode;
+    if (!tr || tr.tagName !== 'TR' || !tr.classList.contains('evrow')) return null;
+    return tr;
+  }
+  $('rows').addEventListener('click', function (ev) {
+    var tr = rowFromTarget(ev.target, this);
+    if (!tr) return;
+    openInspector(currentEvents[Number(tr.getAttribute('data-idx'))], tr);
+  });
+  $('rows').addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    var tr = rowFromTarget(ev.target, this);
+    if (!tr) return;
+    ev.preventDefault();
+    openInspector(currentEvents[Number(tr.getAttribute('data-idx'))], tr);
+  });
+  $('inspectorClose').addEventListener('click', closeInspector);
+  $('inspectorBackdrop').addEventListener('click', closeInspector);
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && inspectorIsOpen()) { ev.preventDefault(); closeInspector(); }
+  });
+  $('inspectorCopy').addEventListener('click', function () {
+    var e = inspectorEvent;
+    if (!e) return;
+    var p = parseEvent(e);
+    var x = inspectorExplain(e, p);
+    var text = 'SysWatch Event Inspector\n' + x.summary + '\n' + x.context + '\n\n' +
+      inspectorRows(e, p).map(function (r) { return r[0] + ': ' + r[1]; }).join('\n') + '\n\nRaw JSON:\n';
+    try { text += JSON.stringify(e, null, 2); } catch (err) { text += String(e); }
+    function done(ok) { $('inspectorCopyMsg').textContent = ok ? 'Copied.' : 'Could not copy. Select the text and press Ctrl+C.'; }
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        done(ok);
+      } catch (err) { done(false); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+    } else { fallback(); }
+  });
+
+  // ---------- v6.3: Export Filtered (active quick filter + search) ----------
+  function filteredLabel() {
+    var names = { ALL: 'All', PROC: 'Process', NET: 'Network', FILE: 'File', ALERTS: 'Alerts' };
+    var c = state.category || 'ALL';
+    return (names[c] || c) + (state.q ? ' + search "' + state.q + '"' : '');
+  }
+  function updateExportFilteredInfo() {
+    var el = $('exportFilteredInfo');
+    if (el) el.textContent = 'exports: ' + filteredLabel();
+  }
+  function exportFiltered(fmt) {
+    var date = (lastData && lastData.date) || state.date || todayStr();
+    var ext = (fmt === 'jsonl') ? 'jsonl' : 'csv';
+    if (state.category === 'WATCHLIST' || state.category === 'NEEDS') {
+      // These views are built in the dashboard, so export exactly the rows shown.
+      var rows = currentEvents || [];
+      var text;
+      if (ext === 'csv') {
+        text = 'timestamp,category,action,severity,detail,plain_english\r\n';
+        rows.forEach(function (e) {
+          text += [e.timestamp, e.category, e.action, e.severity, e.detail, e.plain_english].map(csvField).join(',') + '\r\n';
+        });
+        downloadBlob(text, 'syswatch-filtered-' + date + '-' + state.category.toLowerCase() + '.csv', 'text/csv;charset=utf-8');
+      } else {
+        text = rows.map(function (e) { return JSON.stringify(e); }).join('\n') + (rows.length ? '\n' : '');
+        downloadBlob(text, 'syswatch-filtered-' + date + '-' + state.category.toLowerCase() + '.jsonl', 'application/x-ndjson;charset=utf-8');
+      }
+      toast('Exported ' + rows.length + ' filtered event' + (rows.length === 1 ? '' : 's') + ' (' + filteredLabel() + ') as ' + ext.toUpperCase() + '.');
+      return;
+    }
+    var url = '/api/export?format=' + ext + '&date=' + encodeURIComponent(date) +
+      '&category=' + encodeURIComponent(state.category || 'ALL') + '&q=' + encodeURIComponent(state.q || '') +
+      '&alerts_only=' + (state.category === 'ALERTS' ? '1' : '0');
+    fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      var name = 'syswatch-filtered-' + date + '.' + ext;
+      var cd = r.headers.get('Content-Disposition') || '';
+      var mm = /filename="?([^";]+)"?/.exec(cd);
+      if (mm) name = mm[1].replace(/^syswatch-report-/, 'syswatch-filtered-');
+      return r.blob().then(function (blob) { return { blob: blob, name: name }; });
+    }).then(function (res) {
+      var u = URL.createObjectURL(res.blob);
+      var a = document.createElement('a');
+      a.href = u; a.download = res.name;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(u); }, 500);
+      toast('Filtered export downloaded: ' + res.name + ' (' + filteredLabel() + ', ' + fmtBytes(res.blob.size) + ').');
+    }).catch(function () {
+      toast('Could not download the filtered export. Is viewer.ps1 running?', true);
+    });
+  }
+  $('exportFilteredCsv').addEventListener('click', function () { exportFiltered('csv'); });
+  $('exportFilteredJsonl').addEventListener('click', function () { exportFiltered('jsonl'); });
+
+  // ---------- v6.3: Storage & SSD Mode header badge ----------
+  function renderSsdBadge(s) {
+    var el = $('ssdBadge');
+    if (!el || !s) return;
+    var g = s.disk_guard || {};
+    var ssd = s.ssd_optimization || (s.status && s.status.ssd_optimization) || {};
+    var used = (typeof g.used_mb === 'number') ? g.used_mb.toFixed(1) : '?';
+    var cap = (g.max_mb !== undefined && g.max_mb !== null) ? String(g.max_mb) : '?';
+    var csvLive = (ssd.csv_live_write !== undefined && ssd.csv_live_write !== null) ? ssd.csv_live_write : s.csv_live_write;
+    var flush = (ssd.flush_interval_sec !== undefined && ssd.flush_interval_sec !== null) ? ssd.flush_interval_sec : null;
+    var mode = (csvLive === false ? 'JSONL-only' : (csvLive === true ? 'JSONL + CSV' : 'log mode unknown')) +
+      (flush !== null ? ' &middot; ' + esc(String(flush)) + 's batch' : '');
+    el.innerHTML = 'Storage &amp; SSD Mode: <b>' + esc(used) + ' / ' + esc(cap) + ' MB</b> &middot; <span class="ssdmode">' + mode + '</span>';
+    el.className = 'ssdbadge' + (g.status === 'high' ? ' high' : (g.status === 'warn' ? ' warn' : ''));
+    el.title = 'SysWatch log folder uses ' + used + ' MB of its ' + cap + ' MB limit' +
+      (typeof g.pct_used === 'number' ? ' (' + g.pct_used + '%)' : '') + '. ' +
+      (csvLive === false ? 'SSD-friendly mode is on: events are written only to the JSONL log' : 'Live CSV writing is on') +
+      (flush !== null ? ', saved to disk in batches about every ' + flush + ' seconds' : '') +
+      (ssd.status_interval_sec ? '; status.json is updated about every ' + ssd.status_interval_sec + ' seconds' : '') + '.';
+  }
 
   applyDebugUi();
   load();

@@ -199,7 +199,7 @@ $script:StopFlagFile = $null
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v6.2'
+$script:Version = 'v6.3'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{

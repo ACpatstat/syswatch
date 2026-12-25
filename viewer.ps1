@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v6.2 live web dashboard server (localhost only).
+    SysWatch v6.3 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -19,7 +19,8 @@
       POST /api/logger/stop   v6: ask the running logger to stop cleanly
       POST /api/logs/prune    v6: run the safe log cleanup now (never today's logs)
       GET /api/export  v5: download the filtered events of one day as a file
-                         ?format=csv|json&date=YYYY-MM-DD&category=ALL&q=...&alerts_only=0|1
+                         ?format=csv|jsonl|json&date=YYYY-MM-DD&category=ALL&q=...&alerts_only=0|1
+                         v6.3: ?search=... works like ?q=...; category may be PROC, NET, FILE, ALERTS, ...
                          (same filters as /api/events, up to 50,000 events)
 
     Safety:
@@ -58,7 +59,7 @@ param(
     [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v6.2'
+$script:Version = 'v6.3'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -162,6 +163,8 @@ function Get-FilteredDay {
     $category = (Get-QueryValue $Query 'category' 'ALL').Trim().ToUpperInvariant()
     if (-not $category) { $category = 'ALL' }
     $q = (Get-QueryValue $Query 'q' '').Trim().ToLowerInvariant()
+    # v6.3: ?search= is accepted as another name for ?q= (used by Export Filtered links).
+    if (-not $q) { $q = (Get-QueryValue $Query 'search' '').Trim().ToLowerInvariant() }
     $alertsOnlyText = (Get-QueryValue $Query 'alerts_only' '0').Trim().ToLowerInvariant()
     $alertsOnly = ($alertsOnlyText -eq '1' -or $alertsOnlyText -eq 'true' -or $alertsOnlyText -eq 'yes')
 
@@ -248,8 +251,10 @@ function ConvertTo-CsvField {
 function Send-Export {
     param($Context, $Query)
     $format = (Get-QueryValue $Query 'format' 'csv').Trim().ToLowerInvariant()
-    if ($format -ne 'csv' -and $format -ne 'json') {
-        Send-Text $Context 400 'Unknown format. Use format=csv or format=json.'
+    # v6.3: format=jsonl returns one JSON event per line (same filters as /api/events).
+    if ($format -eq 'ndjson') { $format = 'jsonl' }
+    if ($format -ne 'csv' -and $format -ne 'json' -and $format -ne 'jsonl') {
+        Send-Text $Context 400 'Unknown format. Use format=csv, format=jsonl or format=json.'
         return
     }
     # Exports always allow up to 50,000 events unless a smaller limit is asked for.
@@ -270,6 +275,15 @@ function Send-Export {
         }
         $bytes = $Utf8.GetBytes($sb.ToString())
         $type = 'text/csv; charset=utf-8'
+    } elseif ($format -eq 'jsonl') {
+        # v6.3: JSON Lines - exactly one compact JSON event per line, newest first.
+        $sb = New-Object System.Text.StringBuilder
+        foreach ($e in $events) {
+            [void]$sb.Append((ConvertTo-Json -InputObject $e -Depth 4 -Compress))
+            [void]$sb.Append([char]10)
+        }
+        $bytes = $Utf8.GetBytes($sb.ToString())
+        $type = 'application/x-ndjson; charset=utf-8'
     } else {
         $items = New-Object System.Collections.ArrayList
         foreach ($e in $events) { [void]$items.Add((ConvertTo-Json -InputObject $e -Depth 4 -Compress)) }
