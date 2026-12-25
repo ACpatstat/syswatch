@@ -240,9 +240,20 @@ $script:NoiseFolders = @(
     '\appdata\local\microsoft\edge\',
     '\.git\',
     '\$recycle.bin\',
-    '\node_modules\'
+    '\node_modules\',
+    # v6.1: high-churn app persistence / cache folders (not user documents).
+    '\sand-client-persistence\',
+    '\.grokbot\',
+    '\indexeddb.blob\',
+    '\spotifyab.spotifymusic_',
+    '\appdata\roaming\grok bot\dune-reliability\',
+    '\appdata\roaming\grok bot\sentry\',
+    '\nvidia\dxcache\',
+    '\microsoft\tokenbroker\cache\',
+    '\cachestorage\',
+    '\code cache\'
 )
-$script:NoiseExtensions = @('.tmp', '.log')
+$script:NoiseExtensions = @('.tmp', '.log', '.blob')
 
 # Source identifiers used for the file-watcher event subscriptions.
 $script:FileEventIds = @(
@@ -619,6 +630,8 @@ function Test-OwnPath {
     $lower = $FullPath.ToLowerInvariant().Replace('/', '\')
     foreach ($own in $script:OwnDirs) {
         if ($own -and ($lower.StartsWith($own))) { return $true }
+        # Also hide events on the output folder itself (e.g. the state folder).
+        if ($own -and ($lower -eq $own.TrimEnd('\'))) { return $true }
     }
     return $false
 }
