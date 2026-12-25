@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v6 - a live, terminal-style logger that shows and records changes
+    SysWatch v6.1 - a live, terminal-style logger that shows and records changes
     on your Windows computer in real time.
 
 .DESCRIPTION
@@ -185,6 +185,10 @@ param(
 )
 
 # v5: background (headless) mode. Console output functions return early.
+# v6.1: remember whether the Disk-Space Guard values were given on the command line.
+$script:MaxLogSizeExplicit  = $PSBoundParameters.ContainsKey('MaxLogSizeMB')
+$script:RetentionExplicit   = $PSBoundParameters.ContainsKey('RetentionDays')
+
 $script:Headless = [bool]$Headless
 if ($script:Headless) { $script:RunMode = 'background' } else { $script:RunMode = 'terminal' }
 $script:StopFlagFile = $null
@@ -195,14 +199,15 @@ $script:StopFlagFile = $null
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v6'
+$script:Version = 'v6.1'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
     'FILE' = $true; 'PROC' = $true; 'NET' = $true
     'SVC'  = $true; 'REG'  = $true; 'EVT' = $true
+    'SYS'  = $true
 }
-$script:Tags = @('FILE', 'PROC', 'NET', 'SVC', 'REG', 'EVT')
+$script:Tags = @('FILE', 'PROC', 'NET', 'SVC', 'REG', 'EVT', 'SYS')
 
 $script:Paused      = $false     # hotkey P
 $script:Quit        = $false     # hotkey Q
@@ -277,6 +282,10 @@ function Get-CategoryColor {
         'NET'  { return 'Magenta' }
         'SVC'  { return 'Yellow' }
         'REG'  { return 'Red' }
+        'SYS'  {
+            if ($Action -like '*-CRIT') { return 'Red' }
+            return 'DarkYellow'
+        }
         'EVT'  {
             if ($Action -eq 'ERROR' -or $Action -eq 'CRIT') { return 'Red' }
             return 'DarkYellow'
@@ -1093,6 +1102,8 @@ function Read-EventLogs {
             $time = Get-Date
             try { if ($e.TimeCreated) { $time = $e.TimeCreated } } catch { }
             Write-Event 'EVT' $action $detail $time
+            # v6.1: watch for the same error repeating.
+            if ($action -eq 'ERROR' -or $action -eq 'CRIT') { Add-EventErrorSample $e }
         }
     }
 }
@@ -1407,6 +1418,7 @@ function Write-StatusFile {
             alerts_log_file   = $script:JsonlFile
             alert_count       = $script:Alerts.Count
             disk_guard        = (Get-DiskGuardInfo)
+            metrics           = $script:Metrics
             debug             = (Get-DebugStatus)
         }
         if (-not $Running) { $status['stopped_at'] = (Format-IsoTime) }
@@ -1640,8 +1652,14 @@ function Get-PlainEnglishExplanation {
                 'WARN'       { return 'Windows recorded a warning: something may be wrong, but it is usually not urgent: ' + $d }
                 'INFO'       { return 'Windows recorded an important system event, such as software or a service being installed or removed: ' + $d }
                 'TEST-ALERT' { return 'This is only a test alert from SysWatch, used to check the alert hook and OpenRGB lights. Nothing actually happened.' }
+                'REPEAT'     { return $d }
             }
             return 'Windows recorded an event (' + $act + '): ' + $d
+        }
+        'SYS' {
+            # v6.1: resource threshold alerts already carry a plain-English sentence.
+            if ($d) { return $d }
+            return 'SysWatch noticed a high resource usage alert (' + $act + ').'
         }
     }
     return 'A system event happened (' + $tag + ' ' + $act + '): ' + $d
@@ -1652,7 +1670,13 @@ function Get-EventSeverity {
     param([string]$Tag, [string]$Action, [string]$Detail)
     if ($Tag -eq 'REG' -or $Tag -eq 'EVT') {
         if ($Action -eq 'TEST-ALERT') { return 'warning' }
+        # v6.1: the repeated-error summary is a warning, not an error itself.
+        if ($Tag -eq 'EVT' -and $Action -eq 'REPEAT') { return 'warning' }
         return (Get-AlertSeverity $Tag $Action)
+    }
+    if ($Tag -eq 'SYS') {
+        if ($Action -like '*-CRIT') { return 'critical' }
+        return 'warning'
     }
     if ($Tag -eq 'SVC') {
         if ($Detail -match '\binstalled\b' -or $Detail -match '\bremoved\b') { return 'notice' }
@@ -1780,6 +1804,33 @@ function Invoke-LogRetention {
         before_bytes  = $before
         reason        = $Reason
     }
+}
+
+# v6.1: keep a saved Disk-Space Guard cap (for example 125 MB on a smaller SSD)
+# across logger restarts. If -MaxLogSizeMB / -RetentionDays were NOT given on the
+# command line and state\disk-guard.json has a valid positive value, use it.
+function Import-SavedDiskGuard {
+    try {
+        $dir = Resolve-OutputDir $StateDir 'state'
+        $file = Join-Path $dir 'disk-guard.json'
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return }
+        $text = [System.IO.File]::ReadAllText($file)
+        if (-not $text -or -not $text.Trim()) { return }
+        $g = $text | ConvertFrom-Json
+        if (-not $g) { return }
+        $v = 0
+        if (-not $script:MaxLogSizeExplicit -and $g.PSObject.Properties['max_mb']) {
+            if ([int]::TryParse([string]$g.max_mb, [ref]$v) -and $v -ge 1) {
+                Set-Variable -Name MaxLogSizeMB -Value $v -Scope Script
+            }
+        }
+        $v = 0
+        if (-not $script:RetentionExplicit -and $g.PSObject.Properties['retention_days']) {
+            if ([int]::TryParse([string]$g.retention_days, [ref]$v) -and $v -ge 1 -and $v -le 36500) {
+                Set-Variable -Name RetentionDays -Value $v -Scope Script
+            }
+        }
+    } catch { }
 }
 
 # Save the guard settings + last cleanup result so the dashboard uses the same values.
@@ -2250,6 +2301,202 @@ function Get-MemoryMb {
     }
 }
 
+
+# =====================================================================
+#  v6.1: LIVE RESOURCE METRICS + THRESHOLD ALERT RULES
+# =====================================================================
+#  About every 15 seconds SysWatch takes a quick reading of CPU, RAM,
+#  disk C: and (if an NVIDIA GPU is present) GPU usage, and saves it
+#  under "metrics" in state\status.json for the dashboard.
+#  If a reading crosses a threshold, one [SYS] warning/critical event is
+#  written with a 1-sentence plain-English explanation. Each rule waits
+#  5 minutes before it can alert again, so it never spams the log.
+
+$script:Metrics = [ordered]@{
+    cpu_pct       = $null
+    ram_pct       = $null
+    disk_used_pct = $null
+    disk_free_gb  = $null
+    gpu_pct       = $null
+    gpu_temp_c    = $null
+    sampled_at    = ''
+}
+$script:LastMetricSample = $null
+$script:MetricIntervalSec = 15
+$script:RuleCooldownSec = 300
+$script:RuleLastAlert = @{}
+$script:NvidiaSmiPath = $null
+$script:NvidiaChecked = $false
+$script:EvtErrorTimes = @{}      # "source|id" -> list of times
+$script:EvtRepeatLast = @{}      # "source|id" -> last summary time
+
+function Test-RuleCooldown {
+    param([string]$Rule)
+    $now = Get-Date
+    if ($script:RuleLastAlert.ContainsKey($Rule)) {
+        if (($now - $script:RuleLastAlert[$Rule]).TotalSeconds -lt $script:RuleCooldownSec) { return $false }
+    }
+    $script:RuleLastAlert[$Rule] = $now
+    return $true
+}
+
+function Get-NvidiaSample {
+    if (-not $script:NvidiaChecked) {
+        $script:NvidiaChecked = $true
+        try {
+            $cmd = Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $script:NvidiaSmiPath = $cmd.Source }
+            elseif ($env:SystemRoot) {
+                $p = Join-Path $env:SystemRoot 'System32\nvidia-smi.exe'
+                if (Test-Path -LiteralPath $p -PathType Leaf) { $script:NvidiaSmiPath = $p }
+            }
+        } catch { $script:NvidiaSmiPath = $null }
+    }
+    if (-not $script:NvidiaSmiPath) { return $null }
+    $proc = $null
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $script:NvidiaSmiPath
+        $psi.Arguments = '--query-gpu=utilization.gpu,temperature.gpu --format=csv,noheader,nounits'
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.CreateNoWindow = $true
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        if (-not $proc.WaitForExit(2000)) {
+            try { $proc.Kill() } catch { }
+            return $null
+        }
+        $out = $proc.StandardOutput.ReadToEnd()
+        $first = @($out -split "\r?\n" | Where-Object { $_.Trim() })
+        if ($first.Count -lt 1) { return $null }
+        $parts = @(([string]$first[0]) -split ',')
+        if ($parts.Count -lt 2) { return $null }
+        $u = 0.0; $t = 0.0
+        $res = @{ util = $null; temp = $null }
+        if ([double]::TryParse($parts[0].Trim(), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$u)) { $res.util = [math]::Round($u, 0) }
+        if ([double]::TryParse($parts[1].Trim(), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$t)) { $res.temp = [math]::Round($t, 0) }
+        return $res
+    } catch {
+        return $null
+    } finally {
+        if ($proc) { try { $proc.Dispose() } catch { } }
+    }
+}
+
+function Update-ResourceMetrics {
+    $m = $script:Metrics
+    # CPU
+    try {
+        $cpus = @(Get-CimInstance -ClassName Win32_Processor -Property LoadPercentage -ErrorAction Stop)
+        $sum = 0.0; $n = 0
+        foreach ($c in $cpus) {
+            if ($null -ne $c.LoadPercentage) { $sum += [double]$c.LoadPercentage; $n++ }
+        }
+        if ($n -gt 0) { $m.cpu_pct = [math]::Round($sum / $n, 0) }
+    } catch { }
+    # RAM
+    try {
+        $os = Get-CimInstance -ClassName Win32_OperatingSystem -Property TotalVisibleMemorySize, FreePhysicalMemory -ErrorAction Stop
+        $total = [double]$os.TotalVisibleMemorySize
+        $free = [double]$os.FreePhysicalMemory
+        if ($total -gt 0) { $m.ram_pct = [math]::Round(100.0 * ($total - $free) / $total, 0) }
+    } catch { }
+    # Disk C:
+    try {
+        $drive = New-Object System.IO.DriveInfo 'C'
+        if ($drive.IsReady -and $drive.TotalSize -gt 0) {
+            $m.disk_used_pct = [math]::Round(100.0 * ($drive.TotalSize - $drive.AvailableFreeSpace) / $drive.TotalSize, 0)
+            $m.disk_free_gb = [math]::Round($drive.AvailableFreeSpace / 1GB, 1)
+        }
+    } catch { }
+    # GPU (optional)
+    $g = Get-NvidiaSample
+    if ($null -ne $g) {
+        $m.gpu_pct = $g.util
+        $m.gpu_temp_c = $g.temp
+    } else {
+        $m.gpu_pct = $null
+        $m.gpu_temp_c = $null
+    }
+    $m.sampled_at = (Format-IsoTime)
+    $script:LastMetricSample = Get-Date
+    Test-ThresholdRules
+}
+
+function Write-ThresholdAlert {
+    param([string]$Rule, [string]$Action, [string]$Sentence)
+    if (-not (Test-RuleCooldown $Rule)) { return }
+    try {
+        Write-Event 'SYS' $Action $Sentence (Get-Date)
+        Write-DebugEntry -Component 'SYS' -Message ('Threshold alert ' + $Action + ': ' + $Sentence)
+    } catch {
+        Add-RecentError 'SYS' $_.Exception.Message
+    }
+}
+
+function Test-ThresholdRules {
+    $m = $script:Metrics
+    if ($null -ne $m.cpu_pct) {
+        $v = [double]$m.cpu_pct
+        if ($v -ge 97) {
+            Write-ThresholdAlert 'cpu' 'CPU-CRIT' ('The processor (CPU) is extremely busy at ' + $v + '% - your computer may feel slow or frozen until the busy program finishes or is closed.')
+        } elseif ($v -ge 90) {
+            Write-ThresholdAlert 'cpu' 'CPU-HIGH' ('The processor (CPU) is very busy at ' + $v + '% - a program is using almost all of its power, so apps may respond slowly.')
+        }
+    }
+    if ($null -ne $m.ram_pct) {
+        $v = [double]$m.ram_pct
+        if ($v -ge 96) {
+            Write-ThresholdAlert 'ram' 'RAM-CRIT' ('Memory (RAM) is almost full at ' + $v + '% - Windows may slow down a lot, so closing unused programs or browser tabs will help.')
+        } elseif ($v -ge 90) {
+            Write-ThresholdAlert 'ram' 'RAM-HIGH' ('Memory (RAM) usage is high at ' + $v + '% - many programs are open at once and the computer may start to slow down.')
+        }
+    }
+    if ($null -ne $m.gpu_temp_c -and [double]$m.gpu_temp_c -ge 88) {
+        Write-ThresholdAlert 'gpu-temp' 'GPU-CRIT' ('The graphics card (GPU) is very hot at ' + $m.gpu_temp_c + ' C - check that the fans and vents are clear so it can cool down.')
+    } elseif ($null -ne $m.gpu_pct -and [double]$m.gpu_pct -ge 95) {
+        Write-ThresholdAlert 'gpu' 'GPU-HIGH' ('The graphics card (GPU) is working at ' + $m.gpu_pct + '% - a game, video, or AI program is using almost all of it.')
+    }
+    if ($null -ne $m.disk_free_gb) {
+        $freeGb = [double]$m.disk_free_gb
+        $used = 0.0
+        if ($null -ne $m.disk_used_pct) { $used = [double]$m.disk_used_pct }
+        if ($freeGb -le 5) {
+            Write-ThresholdAlert 'disk' 'DISK-CRIT' ('Drive C: is almost full with only ' + $freeGb + ' GB free - Windows and programs can fail when the disk runs out of space, so delete or move large files soon.')
+        } elseif ($used -ge 90 -or $freeGb -le 15) {
+            Write-ThresholdAlert 'disk' 'DISK-HIGH' ('Drive C: is getting full (' + $used + '% used, ' + $freeGb + ' GB free) - consider cleaning up files before space runs low.')
+        }
+    }
+}
+
+# v6.1: called for every new [EVT] ERROR / CRIT. If the same source + event ID
+# shows up 3 or more times within 10 minutes, write one [EVT] REPEAT warning.
+function Add-EventErrorSample {
+    param($EventRecord)
+    try {
+        $src = [string]$EventRecord.ProviderName
+        $id = [string]$EventRecord.Id
+        $key = $src + '|' + $id
+        $now = Get-Date
+        $list = $null
+        if ($script:EvtErrorTimes.ContainsKey($key)) { $list = $script:EvtErrorTimes[$key] } else { $list = New-Object System.Collections.ArrayList; $script:EvtErrorTimes[$key] = $list }
+        [void]$list.Add($now)
+        for ($i = $list.Count - 1; $i -ge 0; $i--) {
+            if (($now - $list[$i]).TotalMinutes -gt 10) { $list.RemoveAt($i) }
+        }
+        if ($list.Count -lt 3) { return }
+        if ($script:EvtRepeatLast.ContainsKey($key)) {
+            if (($now - $script:EvtRepeatLast[$key]).TotalSeconds -lt $script:RuleCooldownSec) { return }
+        }
+        $script:EvtRepeatLast[$key] = $now
+        $sentence = 'Windows recorded the same error (' + $src + ', event ID ' + $id + ') ' + $list.Count + ' times in the last 10 minutes - a problem that keeps repeating is worth checking, for example by restarting the program or looking it up by its event ID.'
+        Write-Event 'EVT' 'REPEAT' $sentence $now
+    } catch {
+        Add-RecentError 'EVT' ('Repeated-error check failed: ' + $_.Exception.Message)
+    }
+}
+
 # =====================================================================
 #  MAIN PROGRAM
 # =====================================================================
@@ -2276,6 +2523,8 @@ try {
         [void](Start-Logging $logTarget)
     }
 
+    # v6.1: reuse the saved Disk-Space Guard cap unless it was given explicitly.
+    Import-SavedDiskGuard
     # v4: automatic daily logs (create folder, prune old files).
     Initialize-DailyLogs
     $script:DebugLogReady = $true
@@ -2420,6 +2669,13 @@ try {
                 Read-EventLogs
             } catch { Write-Notice ("Event log check failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'EVT' ("Event log check failed: " + $_.Exception.Message) }
             $script:PollBreakdown.evt = [math]::Round($partTimer.Elapsed.TotalMilliseconds, 1)
+
+            # v6.1: resource readings about every 15 seconds (kept out of the fast poll path).
+            try {
+                if ($null -eq $script:LastMetricSample -or ((Get-Date) - $script:LastMetricSample).TotalSeconds -ge $script:MetricIntervalSec) {
+                    Update-ResourceMetrics
+                }
+            } catch { Add-RecentError 'SYS' ('Resource sampling failed: ' + $_.Exception.Message) }
 
             $cycleTimer.Stop()
             $script:LastPollMs = [math]::Round($cycleTimer.Elapsed.TotalMilliseconds, 1)

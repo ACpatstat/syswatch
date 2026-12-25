@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v6 - Live Log Dashboard</title>
+<title>SysWatch v6.1 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -187,12 +187,28 @@
   .meter .fill.warn { background: var(--warn); }
   .meter .fill.high { background: var(--crit); }
   button.clean { margin-top: 8px; font-size: 12px; padding: 4px 10px; }
+  /* ---- v6.1: Needs Attention, resource badges, diagnostic bundle ---- */
+  .cat[data-cat="SYS"] { color: #fb923c; }
+  .b-SYS { color: #fb923c; border-color: #7c4a1a; background: #2c1c0b; }
+  .cat.needs { border-color: #7a2a2e; color: #ff9b9b; font-weight: bold; }
+  .cat.needs.active { background: #3b1416; }
+  .cat.needs .badgecount { background: #7a2a2e; color: #fff; }
+  tr.attention td.plain { color: #fde68a; }
+  .why { display: block; color: #fbbf24; font-size: 12px; font-weight: bold; margin-bottom: 2px; }
+  .metrics { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .metrics .mlabel { color: var(--muted); font-size: 12px; }
+  button.mbadge { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #16202b; color: #c3d1dd; cursor: pointer; }
+  button.mbadge.ok { border-color: #1f7a55; color: #4ade80; }
+  button.mbadge.warn { border-color: #7a5a1a; color: #fbbf24; background: #2a2208; }
+  button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
+  button.mbadge.na { color: var(--muted); }
+  button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v6 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v6.1 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -204,6 +220,7 @@
       <span id="loggerPill" class="pill small unknown" title="Is the SysWatch live logger running right now? (checked by looking at the real process)">Logger: checking...</span>
       <button id="loggerBtn" title="Start or stop the SysWatch live logger (runs hidden in the background)">Start Live Logger</button>
     </span>
+    <button class="bundle" id="bundleBtn" title="Download one zip file with SysWatch status, today's summary, Needs Attention items, recent events and the debug log tail">Export Diagnostic Bundle</button>
     <span id="autoStartPill" class="pill small unknown" title="Is the SysWatch background logger set to start automatically when you sign in to Windows? Change it with Toggle-AutoStart.bat.">Auto-Start: ?</span>
     <span id="refreshInfo" class="meta">live - refreshes every 1.5 s</span>
   </div>
@@ -221,6 +238,14 @@
       <div class="scard"><div class="label">Top active apps</div><div class="fchips" id="topApps"><span class="txt">-</span></div></div>
       <div class="scard"><div class="label">Busiest folders</div><div class="fchips" id="busyFolders"><span class="txt">-</span></div></div>
       <div class="scard"><div class="label">Disk-Space Guard</div><div class="txt" id="diskText">-</div><div class="meter"><div class="fill" id="diskFill"></div></div><button class="clean" id="cleanBtn" title="Delete old log files beyond the retention days or size limit. Today's logs are never deleted.">Clean Old Logs</button><div class="txt" id="cleanMsg"></div></div>
+    </div>
+    <div class="metrics" id="metricsRow">
+      <span class="mlabel">Live resources (click a badge to see Needs Attention):</span>
+      <button type="button" class="mbadge na" id="mCpu" data-kind="cpu">CPU: -</button>
+      <button type="button" class="mbadge na" id="mRam" data-kind="ram">RAM: -</button>
+      <button type="button" class="mbadge na" id="mGpu" data-kind="gpu">GPU: -</button>
+      <button type="button" class="mbadge na" id="mDisk" data-kind="disk">Disk C: -</button>
+      <span class="mlabel" id="mSampled"></span>
     </div>
   </section>
 
@@ -281,6 +306,8 @@
     <button class="cat" data-cat="SVC">SVC</button>
     <button class="cat" data-cat="REG">REG</button>
     <button class="cat" data-cat="EVT">EVT</button>
+    <button class="cat" data-cat="SYS" title="SysWatch resource alerts: CPU, RAM, GPU or disk spikes">SYS</button>
+    <button class="cat needs" data-cat="NEEDS" title="Show only items that may need a look: critical alerts, warnings, CPU/RAM/GPU/disk spikes, Windows errors, repeated errors and Watchlist matches">NEEDS ATTENTION <span class="badgecount" id="needsCount">0</span></button>
     <button class="cat" data-cat="ALERTS">ALERTS ONLY</button>
     <button class="cat" data-cat="WATCHLIST" title="Show only events that match your Watchlist &amp; Alert Rules">WATCHLIST <span class="badgecount" id="watchCount">0</span></button>
     <input id="search" type="search" placeholder="Search... (e.g. chrome, deleted, startup)" autocomplete="off">
@@ -344,7 +371,7 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v6 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl and .csv &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v6.1 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl and .csv &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
 <div id="toast" role="status"></div>
 
@@ -538,6 +565,23 @@
   function viewEvents(data) {
     var events = data.events || [];
     if (!Array.isArray(events)) events = [events];
+    if (state.category === 'NEEDS') {
+      var seen = {};
+      var out = [];
+      events.forEach(function (e) { seen[eventKey(e)] = true; out.push(e); });
+      var devs = dayEvents() || [];
+      var nq = (state.q || '').trim().toLowerCase();
+      devs.forEach(function (e) {
+        if (!matchReasons(e).length || seen[eventKey(e)]) return;
+        if (nq) {
+          var hay = [e.timestamp, e.category, e.action, e.severity, e.detail, e.plain_english].map(function (x) { return String(x || ''); }).join(' ').toLowerCase();
+          if (hay.indexOf(nq) < 0) return;
+        }
+        out.push(e);
+      });
+      out.sort(function (a, b) { return String(b.timestamp || '').localeCompare(String(a.timestamp || '')); });
+      return out;
+    }
     if (state.category !== 'WATCHLIST') return events;
     var evs = dayEvents();
     var src = evs || events;
@@ -565,12 +609,13 @@
       var key = eventKey(e);
       var isOpen = state.debug && openRaw[key];
       var reasons = matchReasons(e);
-      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + (reasons.length ? ' watchhit' : '') + '" data-idx="' + idx + '">' +
+      var attn = (state.category === 'NEEDS');
+      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + (reasons.length ? ' watchhit' : '') + (attn ? ' attention' : '') + '" data-idx="' + idx + '">' +
         '<td class="time" title="' + esc(e.timestamp) + '">' + esc(fmtTime(e.timestamp)) + '</td>' +
         '<td><span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span>' + (reasons.length ? '<span class="wtag" title="' + esc(reasons.join(' ')) + '">WATCH</span>' : '') + '</td>' +
         '<td><span class="a-badge">' + esc(e.action) + '</span><span class="sev ' + esc(sev) + '">' + esc(sev) + '</span></td>' +
         '<td class="detail">' + esc(e.detail) + '</td>' +
-        '<td class="plain">' + esc(e.plain_english) + reasons.map(function (r) { return '<div class="wreason">' + esc(r) + '</div>'; }).join('') + '</td>' +
+        '<td class="plain">' + (attn ? '<span class="why">Why it matters:</span>' : '') + esc(e.plain_english) + reasons.map(function (r) { return '<div class="wreason">' + esc(r) + '</div>'; }).join('') + '</td>' +
         '</tr>';
       if (isOpen) {
         var raw = '';
@@ -584,7 +629,8 @@
       empty.style.display = 'block';
       empty.textContent = (data.total_day === 0)
         ? 'No events logged for ' + data.date + ' yet. Start SysWatch and events will appear here automatically.'
-        : (state.category === 'WATCHLIST' ? 'No events on this day match your Watchlist & Alert Rules.' : 'No events match this filter.');
+        : (state.category === 'WATCHLIST' ? 'No events on this day match your Watchlist & Alert Rules.'
+        : (state.category === 'NEEDS' ? 'Nothing needs attention on ' + data.date + '. No critical alerts, warnings, resource spikes, repeated errors or Watchlist matches.' : 'No events match this filter.'));
     } else {
       empty.style.display = 'none';
     }
@@ -595,8 +641,12 @@
     $('alertCount').textContent = (c.ALERTS || 0).toLocaleString();
     $('severeCount').textContent = (data.critical_count || 0) + ' critical/error';
     $('dayLabel').textContent = (data.date === data.today) ? 'today' : data.date;
+    if (typeof data.needs_attention_count === 'number') lastNeedsCount = data.needs_attention_count;
+    updateNeedsBadge();
     if (state.category === 'WATCHLIST') {
       $('shownInfo').textContent = 'showing ' + events.length + ' watchlist match' + (events.length === 1 ? '' : 'es');
+    } else if (state.category === 'NEEDS') {
+      $('shownInfo').textContent = 'showing ' + events.length + ' item' + (events.length === 1 ? '' : 's') + ' that may need attention';
     } else {
       $('shownInfo').textContent = 'showing ' + events.length + ' of ' + (data.total_matching || 0) + ' matching';
     }
@@ -699,8 +749,9 @@
   function load() {
     if (state.paused) return;
     loadDebug();
-    var params = 'limit=300&category=' + encodeURIComponent(state.category) +
+    var params = 'limit=300&category=' + encodeURIComponent(state.category === 'NEEDS' ? 'ALL' : state.category) +
       '&q=' + encodeURIComponent(state.q);
+    if (state.category === 'NEEDS') params += '&needs_attention=true&limit=700';
     if (!state.followToday && state.date) params += '&date=' + encodeURIComponent(state.date);
     Promise.all([
       fetch('/api/events?' + params, { cache: 'no-store' }).then(function (r) { return r.json(); }),
@@ -710,6 +761,8 @@
       renderStatus(res[1]);
       renderLogger(res[1]);
       renderDisk(res[1].disk_guard);
+      renderMetrics(res[1]);
+      loadNeedsCount();
       loadSummary(false);
       loadDayAll(false);
       $('connInfo').textContent = 'updated ' + new Date().toLocaleTimeString();
@@ -970,6 +1023,103 @@
         fillChips('busyFolders', m.busiest_folders, 'folder');
       }).catch(function () { });
   }
+
+  // ---------- v6.1: Needs Attention, live resource badges, diagnostic bundle ----------
+  var lastNeedsCount = null;
+  var lastNeedsAt = 0;
+  function updateNeedsBadge() {
+    var n = lastNeedsCount || 0;
+    var devs = dayEvents();
+    if (devs) {
+      var keys = {};
+      devs.forEach(function (e) {
+        if (!matchReasons(e).length) return;
+        var sev = String(e.severity || '').toLowerCase();
+        var cat = String(e.category || '').toUpperCase();
+        var act = String(e.action || '').toUpperCase();
+        var already = (sev === 'critical' || sev === 'warning' || cat === 'SYS' || (cat === 'EVT' && (sev === 'error' || act === 'ERROR' || act === 'CRIT' || act === 'REPEAT')));
+        if (!already) n++;
+      });
+    }
+    $('needsCount').textContent = (lastNeedsCount === null && !devs) ? '...' : n.toLocaleString();
+  }
+  function loadNeedsCount() {
+    if (state.category === 'NEEDS') return;
+    if ((Date.now() - lastNeedsAt) < 5000) return;
+    lastNeedsAt = Date.now();
+    var d = (!state.followToday && state.date) ? state.date : '';
+    fetch('/api/events?needs_attention=true&limit=1' + (d ? '&date=' + encodeURIComponent(d) : ''), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (typeof j.needs_attention_count === 'number') lastNeedsCount = j.needs_attention_count; updateNeedsBadge(); })
+      .catch(function () { });
+  }
+  function setBadge(id, label, value, level, title) {
+    var b = $(id);
+    b.textContent = label + ': ' + value;
+    b.className = 'mbadge ' + level;
+    b.title = title;
+  }
+  function renderMetrics(s) {
+    var m = s && (s.metrics || (s.status && s.status.metrics));
+    var running = s && s.logger_running === true;
+    if (!m || !m.sampled_at) {
+      ['mCpu', 'mRam', 'mGpu', 'mDisk'].forEach(function (id) { $(id).className = 'mbadge na'; });
+      $('mCpu').textContent = 'CPU: -'; $('mRam').textContent = 'RAM: -'; $('mGpu').textContent = 'GPU: -'; $('mDisk').textContent = 'Disk C: -';
+      $('mSampled').textContent = running ? 'waiting for the first reading...' : 'start the live logger to see live readings';
+      return;
+    }
+    var has = function (v) { return v !== null && v !== undefined && v !== ''; };
+    if (has(m.cpu_pct)) { var c = Number(m.cpu_pct); setBadge('mCpu', 'CPU', c + '%', c >= 97 ? 'crit' : (c >= 90 ? 'warn' : 'ok'), 'Processor usage. Warning at 90%, critical at 97%.'); }
+    else setBadge('mCpu', 'CPU', 'n/a', 'na', 'CPU reading not available.');
+    if (has(m.ram_pct)) { var r = Number(m.ram_pct); setBadge('mRam', 'RAM', r + '%', r >= 96 ? 'crit' : (r >= 90 ? 'warn' : 'ok'), 'Memory usage. Warning at 90%, critical at 96%.'); }
+    else setBadge('mRam', 'RAM', 'n/a', 'na', 'Memory reading not available.');
+    if (has(m.gpu_pct) || has(m.gpu_temp_c)) {
+      var g = has(m.gpu_pct) ? Number(m.gpu_pct) : null;
+      var t = has(m.gpu_temp_c) ? Number(m.gpu_temp_c) : null;
+      var lvl = 'ok';
+      if (t !== null && t >= 88) lvl = 'crit'; else if (g !== null && g >= 95) lvl = 'warn';
+      setBadge('mGpu', 'GPU', (g !== null ? g + '%' : 'n/a') + (t !== null ? ' / ' + t + ' C' : ''), lvl, 'Graphics card usage and temperature. Warning at 95% usage, critical at 88 C.');
+    } else setBadge('mGpu', 'GPU', 'n/a', 'na', 'No NVIDIA GPU reading available on this computer.');
+    if (has(m.disk_free_gb)) {
+      var f = Number(m.disk_free_gb); var u = has(m.disk_used_pct) ? Number(m.disk_used_pct) : 0;
+      var dl = 'ok';
+      if (f <= 5) dl = 'crit'; else if (u >= 90 || f <= 15) dl = 'warn';
+      setBadge('mDisk', 'Disk C', u + '% used, ' + f + ' GB free', dl, 'Drive C: space. Warning at 90% used or 15 GB free, critical at 5 GB free.');
+    } else setBadge('mDisk', 'Disk C', 'n/a', 'na', 'Disk reading not available.');
+    var when = '';
+    try { when = new Date(m.sampled_at).toLocaleTimeString(); } catch (e) { when = String(m.sampled_at); }
+    $('mSampled').textContent = (running ? 'updated ' : 'last reading ') + when + (running ? '' : ' (logger stopped)');
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('button.mbadge'), function (b) {
+    b.addEventListener('click', function () {
+      state.category = 'NEEDS';
+      Array.prototype.forEach.call(document.querySelectorAll('.cat'), function (x) { x.classList.toggle('active', x.getAttribute('data-cat') === 'NEEDS'); });
+      var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
+    });
+  });
+  $('bundleBtn').addEventListener('click', function () {
+    var b = $('bundleBtn');
+    b.disabled = true; b.textContent = 'Preparing bundle...';
+    fetch('/api/diagnostic-bundle', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      var name = 'syswatch-diagnostic.zip';
+      var cd = r.headers.get('Content-Disposition') || '';
+      var mm = /filename="?([^";]+)"?/.exec(cd);
+      if (mm) name = mm[1];
+      return r.blob().then(function (blob) { return { blob: blob, name: name }; });
+    }).then(function (res) {
+      var url = URL.createObjectURL(res.blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = res.name;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+      b.disabled = false; b.textContent = 'Export Diagnostic Bundle';
+      toast('Diagnostic bundle downloaded: ' + res.name + ' (' + fmtBytes(res.blob.size) + ').');
+    }).catch(function () {
+      b.disabled = false; b.textContent = 'Export Diagnostic Bundle';
+      toast('Could not download the diagnostic bundle. Is viewer.ps1 running?', true);
+    });
+  });
 
   applyDebugUi();
   load();

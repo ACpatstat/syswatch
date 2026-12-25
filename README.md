@@ -1,4 +1,4 @@
-# SysWatch v6 - Live Windows System Logger & Dashboard
+# SysWatch v6.1 - Live Windows System Logger & Dashboard
 
 SysWatch is a terminal-style program that shows, in real time, what is
 changing on your Windows computer. It is a single PowerShell script: no
@@ -13,6 +13,13 @@ on **Windows PowerShell 5.1** (built into Windows 10/11) and **PowerShell 7+**.
   webhook POST to Lighter, and internal errors. Debug information is always saved to
   `logs\syswatch-debug-YYYY-MM-DD.log`, and the dashboard has its own **Debug: OFF/ON** button.
   See [Debug Mode](#debug-mode).
+
+**New in v6.1**
+- **Saved Disk-Space Guard cap is kept**: if state\disk-guard.json already has a max_mb (for example 125 MB) or retention_days, restarting the logger without -MaxLogSizeMB / -RetentionDays keeps those saved values instead of resetting to 250 MB / 14 days. Passing the parameter explicitly still sets and saves the new value.
+- **Live resource readings**: about every 15 seconds the logger records CPU %, RAM %, drive C: used % and free GB, and GPU % / temperature (NVIDIA nvidia-smi, if available) under metrics in state\status.json. The dashboard shows them as mini-badges in the Today's Activity Summary strip.
+- **Threshold alerts**: [SYS] warning/critical events with a 1-sentence plain-English explanation when CPU >= 90% (critical >= 97%), RAM >= 90% (critical >= 96%), GPU >= 95% or GPU temperature >= 88 C, or drive C: >= 90% used / <= 15 GB free (critical <= 5 GB free). Each rule waits 5 minutes before alerting again. If the same Windows error (same source and event ID) appears 3 or more times within 10 minutes, an [EVT] REPEAT warning is written.
+- **Needs Attention**: a filter pill with a live badge count that shows only actionable items (critical alerts, warnings, resource spikes, Windows errors, repeated errors and Watchlist matches), with each item's plain-English explanation highlighted. API: GET /api/events?needs_attention=true.
+- **Export Diagnostic Bundle**: one click downloads syswatch-diagnostic-YYYY-MM-DD-HHmmss.zip (GET /api/diagnostic-bundle) containing README-bundle.txt, status.json, summary.json, needs-attention.json (latest 500), recent-events.jsonl (last 1,000 events) and debug-tail.log (last 300 lines).
 
 **New in v6**
 
@@ -234,6 +241,8 @@ works offline. Stop it with `Ctrl+C` in its minimized window.
 | `GET /api/status` | `state\status.json`, `state\latest-alert.json`, and today's log file sizes. |
 | `GET /api/debug?limit=100` | Debug Mode info: the `debug` section of `state\status.json` and the last lines of today's debug log (see [Debug Mode](#debug-mode)). |
 | `GET /api/summary?date=YYYY-MM-DD` | **v6**: Today's Activity Summary: totals, critical/warning counts, counts by category, `top_apps`, `busiest_folders`, `health` (`green`/`amber`/`red`) and a `headline`. Cached per file size/time. |
+| `GET /api/events?needs_attention=true` | **v6.1**: only items that may need attention (severity critical/warning, category SYS, Windows Event Log errors, repeated-error summaries). Adds needs_attention_count. |
+| `GET /api/diagnostic-bundle` | **v6.1**: downloads a zip diagnostic bundle (application/zip). |
 | `POST /api/logger/start` | **v6**: starts `syswatch.ps1 -Headless` hidden if no logger is running; otherwise returns `already_running`. Localhost dashboard only. |
 | `POST /api/logger/stop` | **v6**: creates `state\stop-background.flag` so the logger stops cleanly (background or terminal). Localhost dashboard only. |
 | `POST /api/logs/prune` | **v6**: runs the safe cleanup now (never deletes today's logs) and reports what was removed. Localhost dashboard only. |

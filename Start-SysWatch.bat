@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title SysWatch v6 - Live Windows Logger
+title SysWatch v6.1 - Live Windows Logger
 mode con: cols=120 lines=45 >nul 2>&1
 
 set "PS_EXE=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"

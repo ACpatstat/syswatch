@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title SysWatch v6 - Auto-Start Background Logger
+title SysWatch v6.1 - Auto-Start Background Logger
 
 set "PS_EXE=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if not exist "%PS_EXE%" set "PS_EXE=pwsh.exe"

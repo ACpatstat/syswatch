@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v6 live web dashboard server (localhost only).
+    SysWatch v6.1 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -58,7 +58,7 @@ param(
     [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v6'
+$script:Version = 'v6.1'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -168,7 +168,7 @@ function Get-FilteredDay {
     $all = Read-DayEvents $date
 
     # Counts by category for the whole day.
-    $counts = [ordered]@{ ALL = 0; FILE = 0; PROC = 0; NET = 0; SVC = 0; REG = 0; EVT = 0; ALERTS = 0 }
+    $counts = [ordered]@{ ALL = 0; FILE = 0; PROC = 0; NET = 0; SVC = 0; REG = 0; EVT = 0; SYS = 0; ALERTS = 0 }
     $critical = 0
     foreach ($e in $all) {
         $c = ([string]$e.category).ToUpperInvariant()
@@ -345,6 +345,7 @@ function Get-StatusResponse {
         logger_pid     = $null
         logger_stale_status = $false
         disk_guard     = $null
+        metrics        = $null
         status         = $status
         latest_alert   = (Read-JsonFile (Join-Path $StatePath 'latest-alert.json'))
         today          = $today
@@ -365,6 +366,8 @@ function Get-StatusResponse {
     $resp['run_mode'] = [string]$ls.mode
     $resp['logger_stale_status'] = [bool]$ls.stale_status
     $resp['disk_guard'] = (Get-DiskGuardInfo)
+    # v6.1: latest CPU / RAM / GPU / disk readings written by the logger.
+    if ($status -and $status.PSObject.Properties['metrics']) { $resp['metrics'] = $status.metrics }
     return $resp
 }
 
@@ -1120,6 +1123,338 @@ function Get-SummaryResponse {
     return $copy
 }
 
+
+# =====================================================================
+#  v6.1: NEEDS ATTENTION FEED + DIAGNOSTIC BUNDLE
+# =====================================================================
+
+# Read the last N lines of a text file by reading only its tail (fast on big logs).
+function Read-TailLinesFast {
+    param([string]$File, [int]$MaxLines, [int]$MaxBytes = 8388608)
+    $result = New-Object System.Collections.ArrayList
+    if (-not (Test-Path -LiteralPath $File -PathType Leaf)) { return ,@($result.ToArray()) }
+    $fs = $null
+    try {
+        $fs = New-Object System.IO.FileStream($File, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,
+              ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+        $len = $fs.Length
+        $take = [long]$MaxBytes
+        if ($take -gt $len) { $take = $len }
+        $startPos = $len - $take
+        [void]$fs.Seek($startPos, [System.IO.SeekOrigin]::Begin)
+        $buf = New-Object byte[] ([int]$take)
+        $read = 0
+        while ($read -lt $take) {
+            $n = $fs.Read($buf, $read, [int]($take - $read))
+            if ($n -le 0) { break }
+            $read += $n
+        }
+        $text = [System.Text.Encoding]::UTF8.GetString($buf, 0, $read)
+        $lines = @($text -split "\n")
+        # If we started mid-file, the first piece may be a partial line: drop it.
+        $first = 0
+        if ($startPos -gt 0) { $first = 1 }
+        $clean = New-Object System.Collections.ArrayList
+        for ($i = $first; $i -lt $lines.Count; $i++) {
+            $l = ([string]$lines[$i]).TrimEnd([char]13)
+            if ($l.Trim()) { [void]$clean.Add($l) }
+        }
+        $from = $clean.Count - $MaxLines
+        if ($from -lt 0) { $from = 0 }
+        for ($i = $from; $i -lt $clean.Count; $i++) { [void]$result.Add([string]$clean[$i]) }
+    } catch {
+    } finally {
+        if ($fs) { $fs.Dispose() }
+    }
+    return $result.ToArray()
+}
+
+# Does this event deserve attention?
+#   severity critical / warning, category SYS, Windows Event Log errors,
+#   or the v6.1 repeated-error summary (action REPEAT).
+function Test-NeedsAttention {
+    param($Category, $Action, $Severity)
+    $c = ([string]$Category).ToUpperInvariant()
+    $a = ([string]$Action).ToUpperInvariant()
+    $s = ([string]$Severity).ToLowerInvariant()
+    if ($s -eq 'critical' -or $s -eq 'warning') { return $true }
+    if ($c -eq 'SYS') { return $true }
+    if ($c -eq 'EVT' -and ($s -eq 'error' -or $a -eq 'ERROR' -or $a -eq 'CRIT' -or $a -eq 'CRITICAL' -or $a -eq 'REPEAT')) { return $true }
+    return $false
+}
+
+
+# v6.1: compiled scanner for the Needs Attention feed (fast on large daily logs).
+$script:NeedsScanReady = $false
+try {
+    if (-not ('SysWatchNeedsScan' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Text;
+using System.Collections.Generic;
+
+public class SysWatchNeedsScan {
+    public long Total, Alerts, Critical;
+    public Dictionary<string, long> ByCat = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+    public List<string> Matched = new List<string>();
+
+    static string Field(string line, string name) {
+        string key = "\"" + name + "\"";
+        int i = line.IndexOf(key, StringComparison.Ordinal);
+        if (i < 0) return "";
+        int p = i + key.Length;
+        while (p < line.Length && (line[p] == ' ' || line[p] == ':')) p++;
+        if (p >= line.Length || line[p] != '"') return "";
+        int start = p + 1;
+        int j = start;
+        while (j < line.Length) {
+            char c = line[j];
+            if (c == '\\') { j += 2; continue; }
+            if (c == '"') break;
+            j++;
+        }
+        if (j > line.Length) j = line.Length;
+        return line.Substring(start, j - start);
+    }
+
+    public static SysWatchNeedsScan Scan(string file, string query) {
+        var r = new SysWatchNeedsScan();
+        string q = string.IsNullOrEmpty(query) ? null : query.ToLowerInvariant();
+        using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536))
+        using (var sr = new StreamReader(fs, Encoding.UTF8, true, 65536)) {
+            string line;
+            while ((line = sr.ReadLine()) != null) {
+                if (line.Length < 10) continue;
+                string cat = Field(line, "category");
+                if (cat.Length == 0) continue;
+                string c = cat.ToUpperInvariant();
+                r.Total++;
+                long n;
+                r.ByCat.TryGetValue(c, out n);
+                r.ByCat[c] = n + 1;
+                string act = Field(line, "action").ToUpperInvariant();
+                string sev = Field(line, "severity").ToLowerInvariant();
+                if (c == "REG" || c == "EVT") {
+                    r.Alerts++;
+                    if (sev == "critical" || sev == "error") r.Critical++;
+                }
+                bool need = sev == "critical" || sev == "warning" || c == "SYS";
+                if (!need && c == "EVT" && (sev == "error" || act == "ERROR" || act == "CRIT" || act == "CRITICAL" || act == "REPEAT")) need = true;
+                if (!need) continue;
+                if (q != null && line.ToLowerInvariant().IndexOf(q, StringComparison.Ordinal) < 0) continue;
+                r.Matched.Add(line);
+            }
+        }
+        return r;
+    }
+}
+'@ -ErrorAction Stop
+    }
+    $script:NeedsScanReady = [bool]('SysWatchNeedsScan' -as [type])
+} catch {
+    $script:NeedsScanReady = $false
+}
+
+function Add-NeedsAttentionSlow {
+    param([string]$File, [string]$Q, $Items, $Counts, [ref]$Critical)
+    $file = $File; $q = $Q; $items = $Items; $counts = $Counts; $critical = 0
+        $fs = $null
+        $sr = $null
+        try {
+            $fs = New-Object System.IO.FileStream($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,
+                  ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete), 65536)
+            $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true, 65536)
+            while ($null -ne ($line = $sr.ReadLine())) {
+                if ($line.Length -lt 10) { continue }
+                $cat = Get-JsonStringField $line 'category'
+                if ($null -eq $cat -or $cat -eq '') { continue }
+                $c = $cat.ToUpperInvariant()
+                $counts['ALL'] = $counts['ALL'] + 1
+                if ($counts.Contains($c)) { $counts[$c] = $counts[$c] + 1 }
+                $act = [string](Get-JsonStringField $line 'action')
+                $sev = [string](Get-JsonStringField $line 'severity')
+                if ($c -eq 'REG' -or $c -eq 'EVT') {
+                    $counts['ALERTS'] = $counts['ALERTS'] + 1
+                    $sl = $sev.ToLowerInvariant()
+                    if ($sl -eq 'critical' -or $sl -eq 'error') { $critical++ }
+                }
+                if (-not (Test-NeedsAttention $c $act $sev)) { continue }
+                if ($q -and -not $line.ToLowerInvariant().Contains($q)) { continue }
+                [void]$items.Add($line)
+            }
+        } catch {
+        } finally {
+            if ($sr) { $sr.Dispose() } elseif ($fs) { $fs.Dispose() }
+        }
+        $Critical.Value = $critical
+}
+
+# Scan one day's log once (streaming) and return the Needs Attention events,
+# newest first, plus counts by category.
+function Get-NeedsAttentionDay {
+    param([string]$Date, [string]$QueryText, [int]$Limit)
+    $file = Join-Path $LogPath ('syswatch-' + $Date + '.jsonl')
+    $items = New-Object System.Collections.ArrayList
+    $counts = [ordered]@{ ALL = 0; FILE = 0; PROC = 0; NET = 0; SVC = 0; REG = 0; EVT = 0; SYS = 0; ALERTS = 0 }
+    $critical = 0
+    $q = ''
+    if ($QueryText) { $q = $QueryText.ToLowerInvariant() }
+    if ((Test-Path -LiteralPath $file -PathType Leaf) -and $script:NeedsScanReady) {
+        try {
+            $scan = [SysWatchNeedsScan]::Scan($file, $q)
+            $counts['ALL'] = [long]$scan.Total
+            foreach ($k in @($scan.ByCat.Keys)) {
+                $ku = ([string]$k).ToUpperInvariant()
+                if ($counts.Contains($ku)) { $counts[$ku] = [long]$scan.ByCat[$k] }
+            }
+            $counts['ALERTS'] = [long]$scan.Alerts
+            $critical = [long]$scan.Critical
+            foreach ($ln in $scan.Matched) { [void]$items.Add([string]$ln) }
+        } catch {
+            Add-NeedsAttentionSlow $file $q $items $counts ([ref]$critical)
+        }
+    } elseif (Test-Path -LiteralPath $file -PathType Leaf) {
+        Add-NeedsAttentionSlow $file $q $items $counts ([ref]$critical)
+    }
+    $events = New-Object System.Collections.ArrayList
+    $from = $items.Count - $Limit
+    if ($from -lt 0) { $from = 0 }
+    for ($i = $items.Count - 1; $i -ge $from; $i--) {
+        try {
+            $e = ([string]$items[$i]) | ConvertFrom-Json
+            if ($e) { [void]$events.Add($e) }
+        } catch { }
+    }
+    return [ordered]@{ events = $events; matching = $items.Count; counts = $counts; critical = $critical }
+}
+
+function Get-NeedsAttentionResponse {
+    param($Query)
+    $today = (Get-Date).ToString('yyyy-MM-dd')
+    $date = Get-QueryValue $Query 'date' $today
+    if (-not $date -or $date -notmatch '^\d{4}-\d{2}-\d{2}$') { $date = $today }
+    $limit = 300
+    $parsedLimit = 0
+    if ([int]::TryParse((Get-QueryValue $Query 'limit' '300'), [ref]$parsedLimit)) { $limit = $parsedLimit }
+    if ($limit -lt 1) { $limit = 1 }
+    if ($limit -gt 5000) { $limit = 5000 }
+    $q = (Get-QueryValue $Query 'q' '').Trim()
+    $r = Get-NeedsAttentionDay $date $q $limit
+    $events = @($r.events.ToArray())
+    return [ordered]@{
+        date             = $date
+        today            = $today
+        dates            = @(Get-LogDates)
+        category         = 'NEEDS'
+        needs_attention  = $true
+        query            = $q
+        limit            = $limit
+        total_day        = $r.counts['ALL']
+        total_matching   = $r.matching
+        needs_attention_count = $r.matching
+        returned         = $events.Count
+        counts           = $r.counts
+        critical_count   = $r.critical
+        events           = $events
+        generated_at     = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+    }
+}
+
+function Add-ZipTextEntry {
+    param($Zip, [string]$Name, [string]$Text)
+    $entry = $Zip.CreateEntry($Name, [System.IO.Compression.CompressionLevel]::Optimal)
+    $stream = $entry.Open()
+    try {
+        $bytes = $Utf8.GetBytes([string]$Text)
+        $stream.Write($bytes, 0, $bytes.Length)
+    } finally {
+        $stream.Dispose()
+    }
+}
+
+function ConvertTo-JsonArrayText {
+    param($Items)
+    $parts = New-Object System.Collections.ArrayList
+    foreach ($i in @($Items)) {
+        if ($null -eq $i) { continue }
+        [void]$parts.Add((ConvertTo-Json -InputObject $i -Depth 6 -Compress))
+    }
+    return '[' + (($parts.ToArray()) -join (',' + [char]10)) + ']'
+}
+
+# GET /api/diagnostic-bundle : one zip with the key SysWatch information.
+function Send-DiagnosticBundle {
+    param($Context)
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    Add-Type -AssemblyName System.IO.Compression -ErrorAction SilentlyContinue
+    $today = (Get-Date).ToString('yyyy-MM-dd')
+    $stamp = (Get-Date).ToString('yyyy-MM-dd-HHmmss')
+    $LF = [string][char]10
+    $CRLF = [string][char]13 + [string][char]10
+    $jsonl = Join-Path $LogPath ('syswatch-' + $today + '.jsonl')
+    $debugFile = Join-Path $LogPath ('syswatch-debug-' + $today + '.log')
+
+    $statusText = ConvertTo-Json -InputObject (Get-StatusResponse) -Depth 8
+    $summaryText = ConvertTo-Json -InputObject (Get-SummaryResponse @{ date = $today }) -Depth 8
+
+    $na = Get-NeedsAttentionDay $today '' 500
+    $naEvents = @($na.events.ToArray())
+    $naText = '{' + $LF + '  "date": "' + $today + '",' + $LF + '  "total_needs_attention": ' + $na.matching + ',' + $LF +
+              '  "included": ' + $naEvents.Count + ',' + $LF + '  "events": ' + (ConvertTo-JsonArrayText $naEvents) + $LF + '}' + $LF
+
+    $recent = @(Read-TailLinesFast $jsonl 1000)
+    $recentText = ''
+    if ($recent.Count -gt 0) { $recentText = ($recent -join $LF) + $LF }
+
+    $debugLines = @(Read-TailLinesFast $debugFile 300)
+    $debugText = 'No debug log for today.' + $LF
+    if ($debugLines.Count -gt 0) { $debugText = ($debugLines -join $LF) + $LF }
+
+    $readmeLines = @(
+        ('SysWatch ' + $script:Version + ' Diagnostic Bundle'),
+        ('Created: ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' (local time)'),
+        '',
+        'This zip file collects the most useful SysWatch information in one place,',
+        'so you can look at it later or share it with someone helping you.',
+        'Everything in it was read from this computer only.',
+        '',
+        'What is inside:',
+        '  README-bundle.txt    - this guide.',
+        '  status.json          - Is the logger running, the Disk-Space Guard settings,',
+        '                         Auto-Start, and the latest CPU / RAM / GPU / disk readings (metrics).',
+        '  summary.json         - Today''s Activity Summary: health verdict, alerts,',
+        '                         top active apps and busiest folders.',
+        '  needs-attention.json - Today''s items that may need a look (critical alerts,',
+        '                         warnings, resource spikes, Windows errors), newest first,',
+        '                         up to the latest 500. Each has a plain_english explanation.',
+        '  recent-events.jsonl  - The last 1,000 events from today''s log, one JSON event per line.',
+        '  debug-tail.log       - The last 300 lines of today''s SysWatch debug log (if it exists).',
+        '',
+        'Tip: open the .json files with Notepad or VS Code.'
+    )
+    $readme = ($readmeLines -join $CRLF) + $CRLF
+
+    $ms = New-Object System.IO.MemoryStream
+    $zip = New-Object System.IO.Compression.ZipArchive($ms, [System.IO.Compression.ZipArchiveMode]::Create, $true)
+    try {
+        Add-ZipTextEntry $zip 'README-bundle.txt' $readme
+        Add-ZipTextEntry $zip 'status.json' ($statusText + $LF)
+        Add-ZipTextEntry $zip 'summary.json' ($summaryText + $LF)
+        Add-ZipTextEntry $zip 'needs-attention.json' $naText
+        Add-ZipTextEntry $zip 'recent-events.jsonl' $recentText
+        Add-ZipTextEntry $zip 'debug-tail.log' $debugText
+    } finally {
+        $zip.Dispose()
+    }
+    $bytes = $ms.ToArray()
+    $ms.Dispose()
+    $sw.Stop()
+    try { $Context.Response.Headers['Content-Disposition'] = 'attachment; filename="syswatch-diagnostic-' + $stamp + '.zip"' } catch { }
+    try { $Context.Response.Headers['X-SysWatch-Bundle-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
+    Send-Response $Context 200 'application/zip' $bytes
+}
+
 # Strict localhost check for the control (POST) endpoints.
 function Test-LocalPostAllowed {
     param($Request)
@@ -1215,7 +1550,22 @@ function Handle-Request {
         return
     }
     if ($path -eq '/api/events') {
-        Send-Json $Context 200 (Get-EventsResponse $req.QueryString)
+        # v6.1: ?needs_attention=true (or category=NEEDS) returns only actionable items.
+        $naText = ([string]$req.QueryString['needs_attention']).Trim().ToLowerInvariant()
+        $catText = ([string]$req.QueryString['category']).Trim().ToUpperInvariant()
+        if ($naText -eq 'true' -or $naText -eq '1' -or $naText -eq 'yes' -or $catText -eq 'NEEDS' -or $catText -eq 'NEEDS_ATTENTION') {
+            Send-Json $Context 200 (Get-NeedsAttentionResponse $req.QueryString)
+        } else {
+            Send-Json $Context 200 (Get-EventsResponse $req.QueryString)
+        }
+        return
+    }
+    if ($path -eq '/api/needs-attention') {
+        Send-Json $Context 200 (Get-NeedsAttentionResponse $req.QueryString)
+        return
+    }
+    if ($path -eq '/api/diagnostic-bundle') {
+        Send-DiagnosticBundle $Context
         return
     }
     if ($path -eq '/api/status') {
