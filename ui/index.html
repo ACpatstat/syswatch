@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v6.3 - Live Log Dashboard</title>
+<title>SysWatch v6.4 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -203,7 +203,7 @@
   button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
   button.mbadge.na { color: var(--muted); }
   button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
-  /* ---- v6.3: prominent quick-filter pills + live feed search ---- */
+  /* ---- v6.4: prominent quick-filter pills + live feed search ---- */
   .quickfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .quickfilters .qlabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
   .quickpill { border-radius: 999px; padding: 9px 20px; font-weight: bold; font-size: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
@@ -214,7 +214,7 @@
   .quickpill.active { background: #14302a; color: #ffffff; outline: 3px solid var(--accent); border-color: var(--accent); }
   #quickSearch { flex: 1 1 260px; min-width: 180px; font-size: 15px; padding: 9px 12px; }
   button.quickclear { padding: 8px 14px; font-weight: bold; }
-  /* ---- v6.3: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
+  /* ---- v6.4: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
   .ssdbadge {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
     font-size: 12px; background: #0e2618; color: #c9f5dc; border: 1px solid #1f7a55; white-space: nowrap;
@@ -223,6 +223,24 @@
   .ssdbadge .ssdmode { color: var(--accent); font-weight: bold; }
   .ssdbadge.warn { background: #2a2408; border-color: #6b5a12; }
   .ssdbadge.high { background: #2e1012; border-color: #7a2a2e; }
+  /* ---- v6.4: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
+  .recent5 { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; }
+  .recent5 .rlabel { font-weight: bold; color: var(--accent); font-size: 14px; white-space: nowrap; }
+  .recent5 .ritem { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .recent5 .ritem b { font-size: 20px; color: var(--text); }
+  .recent5 .ritem.proc b { color: var(--proc); }
+  .recent5 .ritem.net b { color: var(--net); }
+  .recent5 .ritem.file b { color: var(--file); }
+  .recent5 .ritem.alert b { color: var(--crit); }
+  .recent5 .rsentence { flex: 1 1 260px; color: #c3d1dd; font-size: 13px; }
+  .ssdwrap { position: relative; display: inline-flex; }
+  button.ssdbadge { cursor: pointer; font: inherit; font-size: 12px; }
+  .ssdpop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: 380px; max-width: 92vw; background: #0f1720; border: 1px solid #1f7a55; border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,.5); padding: 12px 14px; font-size: 13px; color: #e6eef5; white-space: normal; text-align: left; }
+  .ssdpop h3 { margin: 0 0 8px; font-size: 14px; color: var(--accent); }
+  .ssdpop dl { display: grid; grid-template-columns: 140px 1fr; gap: 4px 10px; margin: 0; }
+  .ssdpop dt { color: var(--muted); }
+  .ssdpop dd { margin: 0; word-break: break-word; }
+  .ssdpop .hint { color: var(--muted); font-size: 11px; margin-top: 8px; }
   .exportfiltered { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; padding-left: 12px; border-left: 1px solid var(--line); }
   .exportfiltered .qlabel { margin-right: 2px; }
   button.fexport { border-color: #1f7a55; color: var(--accent); font-weight: bold; padding: 8px 14px; }
@@ -267,7 +285,7 @@
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v6.3 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v6.4 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -280,12 +298,23 @@
       <button id="loggerBtn" title="Start or stop the SysWatch live logger (runs hidden in the background)">Start Live Logger</button>
     </span>
     <button class="bundle" id="bundleBtn" title="Download one zip file with SysWatch status, today's summary, Needs Attention items, recent events and the debug log tail">Export Diagnostic Bundle</button>
-    <span id="ssdBadge" class="ssdbadge" title="Log folder usage compared with the Disk-Space Guard size limit, and how SysWatch writes logs (SSD-friendly = JSONL only, written in small batches).">Storage &amp; SSD Mode: checking...</span>
+    <span class="ssdwrap" id="ssdWrap">
+      <button type="button" id="ssdBadge" class="ssdbadge" aria-expanded="false" aria-controls="ssdPopover" title="Click to see log storage, oldest and newest log times, automatic 250 MB rotation, and SSD-friendly write details.">Storage &amp; SSD Mode: checking...</button>
+      <div id="ssdPopover" class="ssdpop" role="dialog" aria-label="Storage and SSD Mode details" hidden></div>
+    </span>
     <span id="autoStartPill" class="pill small unknown" title="Is the SysWatch background logger set to start automatically when you sign in to Windows? Change it with Toggle-AutoStart.bat.">Auto-Start: ?</span>
     <span id="refreshInfo" class="meta">live - refreshes every 1.5 s</span>
   </div>
 </header>
 <main>
+  <section class="recent5" id="recent5Bar" aria-label="Last 5 Minutes live activity summary">
+    <span class="rlabel">Last 5 Minutes</span>
+    <span class="ritem proc" title="Programs that started in the last 5 minutes"><b id="r5Apps">-</b> apps started</span>
+    <span class="ritem net" title="Network connection events (opened, listening, closed) in the last 5 minutes"><b id="r5Net">-</b> network connections</span>
+    <span class="ritem file" title="Files created, changed, renamed or deleted in the last 5 minutes"><b id="r5File">-</b> file changes</span>
+    <span class="ritem alert" title="Alerts in the last 5 minutes: Windows Event Log and startup-entry events, plus warnings, errors and critical events"><b id="r5Alerts">-</b> alerts</span>
+    <span class="rsentence" id="r5Sentence">Reading recent activity...</span>
+  </section>
   <section class="summary" id="summaryStrip">
     <div class="shead">
       <h2>Today's Activity Summary <span id="sumDay" style="color:var(--muted);font-weight:normal"></span></h2>
@@ -449,7 +478,7 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v6.3 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v6.4 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
 <div id="inspectorBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
 <aside id="eventInspector" class="inspector" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle" aria-hidden="true">
@@ -866,6 +895,7 @@
       renderDisk(res[1].disk_guard);
       renderMetrics(res[1]);
       renderSsdBadge(res[1]);
+      renderRecent5(res[1]);
       updateExportFilteredInfo();
       loadNeedsCount();
       loadSummary(false);
@@ -906,7 +936,7 @@
     var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
     if (state.debug && wasPaused) { state.paused = false; loadDebug(); state.paused = true; }
   });
-  // v6.3: clicking a row opens the Event Inspector (see below).
+  // v6.4: clicking a row opens the Event Inspector (see below).
 
   $('pauseBtn').addEventListener('click', function () {
     state.paused = !state.paused;
@@ -917,7 +947,7 @@
   });
 
 
-  // ---------- v6.3: quick-filter pills + live feed search ----------
+  // ---------- v6.4: quick-filter pills + live feed search ----------
   function syncQuickFilters() {
     Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-quick') === state.category);
@@ -1254,7 +1284,7 @@
   });
 
 
-  // ---------- v6.3: Plain-English Event Inspector ----------
+  // ---------- v6.4: Plain-English Event Inspector ----------
   var inspectorKey = '';        // event key of the row shown in the drawer
   var inspectorEvent = null;    // the event object shown in the drawer
   var inspectorReturnFocus = null;
@@ -1498,7 +1528,7 @@
     } else { fallback(); }
   });
 
-  // ---------- v6.3: Export Filtered (active quick filter + search) ----------
+  // ---------- v6.4: Export Filtered (active quick filter + search) ----------
   function filteredLabel() {
     var names = { ALL: 'All', PROC: 'Process', NET: 'Network', FILE: 'File', ALERTS: 'Alerts' };
     var c = state.category || 'ALL';
@@ -1552,7 +1582,7 @@
   $('exportFilteredCsv').addEventListener('click', function () { exportFiltered('csv'); });
   $('exportFilteredJsonl').addEventListener('click', function () { exportFiltered('jsonl'); });
 
-  // ---------- v6.3: Storage & SSD Mode header badge ----------
+  // ---------- v6.4: Storage & SSD Mode header badge ----------
   function renderSsdBadge(s) {
     var el = $('ssdBadge');
     if (!el || !s) return;
@@ -1566,11 +1596,78 @@
       (flush !== null ? ' &middot; ' + esc(String(flush)) + 's batch' : '');
     el.innerHTML = 'Storage &amp; SSD Mode: <b>' + esc(used) + ' / ' + esc(cap) + ' MB</b> &middot; <span class="ssdmode">' + mode + '</span>';
     el.className = 'ssdbadge' + (g.status === 'high' ? ' high' : (g.status === 'warn' ? ' warn' : ''));
-    el.title = 'SysWatch log folder uses ' + used + ' MB of its ' + cap + ' MB limit' +
+    lastStatusForPop = s;
+    var pop = $('ssdPopover');
+    if (pop && !pop.hidden) renderSsdPopover();
+    el.title = 'Click for details. SysWatch log folder uses ' + used + ' MB of its ' + cap + ' MB limit' +
       (typeof g.pct_used === 'number' ? ' (' + g.pct_used + '%)' : '') + '. ' +
       (csvLive === false ? 'SSD-friendly mode is on: events are written only to the JSONL log' : 'Live CSV writing is on') +
       (flush !== null ? ', saved to disk in batches about every ' + flush + ' seconds' : '') +
       (ssd.status_interval_sec ? '; status.json is updated about every ' + ssd.status_interval_sec + ' seconds' : '') + '.';
+  }
+
+  // ---------- v6.4: Last 5 Minutes live activity summary ----------
+  function renderRecent5(s) {
+    var r = s && s.recent_5min;
+    if (!r) return;
+    function set(id, v) { var el = $(id); if (el) el.textContent = (typeof v === 'number') ? v.toLocaleString() : '-'; }
+    set('r5Apps', r.apps_started);
+    set('r5Net', r.network);
+    set('r5File', r.file_changes);
+    set('r5Alerts', r.alerts);
+    var t = $('r5Sentence');
+    if (t) t.textContent = r.sentence || '';
+  }
+
+  // ---------- v6.4: Storage & SSD Mode clickable popover ----------
+  var lastStatusForPop = null;
+  function ctTime(ts) {
+    if (!ts) return 'none yet';
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts) + ' CT';
+    return String(ts).replace('T', ' ') + ' CT';
+  }
+  function renderSsdPopover() {
+    var pop = $('ssdPopover');
+    var s = lastStatusForPop;
+    if (!pop || !s) return;
+    var g = s.disk_guard || {};
+    var span = s.log_span || {};
+    var rot = s.rotation || {};
+    var ssd = s.ssd_optimization || (s.status && s.status.ssd_optimization) || {};
+    var csvLive = (ssd.csv_live_write !== undefined && ssd.csv_live_write !== null) ? ssd.csv_live_write : s.csv_live_write;
+    function row(k, v) { return '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>'; }
+    var used = (typeof g.used_mb === 'number') ? g.used_mb.toFixed(2) : '?';
+    var html = '<h3>Storage &amp; SSD Mode details</h3><dl>';
+    html += row('Log folder usage', used + ' / ' + (g.max_mb !== undefined ? g.max_mb : '?') + ' MB' + (typeof g.pct_used === 'number' ? ' (' + g.pct_used + '%)' : ''));
+    html += row('Oldest log', ctTime(span.oldest_timestamp || g.oldest_timestamp));
+    html += row('Newest log', ctTime(span.newest_timestamp || g.newest_timestamp));
+    html += row('Safe rotation', (rot.status ? String(rot.status).toUpperCase() : '?') + ' - ' + (rot.text || ''));
+    html += row('Retention', (rot.retention_days !== undefined ? rot.retention_days : g.retention_days) + ' days, cap ' + (rot.max_mb !== undefined ? rot.max_mb : g.max_mb) + ' MB');
+    html += row('Last cleanup', rot.last_prune_text || 'not recorded yet');
+    html += row('Log writing', csvLive === false ? 'SSD-friendly: JSONL-only (no live CSV file)' : 'JSONL + CSV');
+    html += row('Batch writes', (ssd.flush_interval_sec ? 'every ' + ssd.flush_interval_sec + 's batch' : '4s batch') + (ssd.flush_max_lines ? ' (or ' + ssd.flush_max_lines + ' events)' : ''));
+    html += row('Status throttle', (ssd.status_interval_sec ? ssd.status_interval_sec + 's status throttle' : '10s status throttle'));
+    html += row('Flushes so far', (ssd.flush_count !== undefined && ssd.flush_count !== null) ? String(ssd.flush_count) : '?');
+    html += '</dl><div class="hint">Click the badge again, press Esc, or click outside to close.</div>';
+    pop.innerHTML = html;
+  }
+  function toggleSsdPopover(force) {
+    var pop = $('ssdPopover');
+    var btn = $('ssdBadge');
+    if (!pop || !btn) return;
+    var open = (force !== undefined) ? force : pop.hidden;
+    if (open) renderSsdPopover();
+    pop.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  if ($('ssdBadge')) {
+    $('ssdBadge').addEventListener('click', function (ev) { ev.stopPropagation(); toggleSsdPopover(); });
+    document.addEventListener('click', function (ev) {
+      var w = $('ssdWrap');
+      if (w && !w.contains(ev.target)) toggleSsdPopover(false);
+    });
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') toggleSsdPopover(false); });
   }
 
   applyDebugUi();
