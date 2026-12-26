@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v6.4 - Live Log Dashboard</title>
+<title>SysWatch v6.5 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -203,7 +203,7 @@
   button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
   button.mbadge.na { color: var(--muted); }
   button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
-  /* ---- v6.4: prominent quick-filter pills + live feed search ---- */
+  /* ---- v6.5: prominent quick-filter pills + live feed search ---- */
   .quickfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .quickfilters .qlabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
   .quickpill { border-radius: 999px; padding: 9px 20px; font-weight: bold; font-size: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
@@ -214,7 +214,7 @@
   .quickpill.active { background: #14302a; color: #ffffff; outline: 3px solid var(--accent); border-color: var(--accent); }
   #quickSearch { flex: 1 1 260px; min-width: 180px; font-size: 15px; padding: 9px 12px; }
   button.quickclear { padding: 8px 14px; font-weight: bold; }
-  /* ---- v6.4: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
+  /* ---- v6.5: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
   .ssdbadge {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
     font-size: 12px; background: #0e2618; color: #c9f5dc; border: 1px solid #1f7a55; white-space: nowrap;
@@ -223,7 +223,7 @@
   .ssdbadge .ssdmode { color: var(--accent); font-weight: bold; }
   .ssdbadge.warn { background: #2a2408; border-color: #6b5a12; }
   .ssdbadge.high { background: #2e1012; border-color: #7a2a2e; }
-  /* ---- v6.4: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
+  /* ---- v6.5: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
   .recent5 { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; }
   .recent5 .rlabel { font-weight: bold; color: var(--accent); font-size: 14px; white-space: nowrap; }
   .recent5 .ritem { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
@@ -280,12 +280,40 @@
   details.iraw summary { cursor: pointer; color: var(--file); font-weight: bold; }
   details.iraw pre { white-space: pre-wrap; word-break: break-all; color: #c3d1dd; font-size: 12px; margin: 8px 0 2px; }
   .inspector-nav { color: var(--muted); font-size: 12px; margin-top: 12px; }
+
+  /* ---- v6.5: Live Watch Rules + Pause Feed / Jump to Latest ---- */
+  .liverules { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .liverules h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
+  .lrtemplates { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  .lrtemplates button { font-weight: bold; border-color: #1f7a55; }
+  .lrform { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; margin: 8px 0; }
+  .lrform label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  .lrform input, .lrform select { font-size: 14px; padding: 7px 9px; }
+  .lrform input[type=text] { min-width: 220px; }
+  .lrlist { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 13px; }
+  .lrlist th, .lrlist td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .lrlist tr.off td { opacity: .55; }
+  .lrlist button { padding: 4px 10px; font-size: 12px; }
+  .lrmsg { font-size: 13px; margin-left: 8px; color: var(--accent); }
+  .lrmsg.err { color: var(--crit); }
+  .lrtype { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; }
+  button.feedpause { font-weight: bold; }
+  button.feedpause.paused { background: #3a2a10; border-color: var(--warn); color: var(--warn); }
+  button.jumpnew { display: none; font-weight: bold; border-radius: 999px; padding: 7px 16px; background: #14302a; border: 2px solid var(--accent); color: #ffffff; }
+  button.jumpnew.show { display: inline-block; }
+  .feedstate { font-size: 12px; color: var(--warn); font-weight: bold; }
+  tr.evrow.rulehit td { background: rgba(255, 176, 32, .10); }
+  tr.evrow.rulealert td { background: rgba(255, 80, 80, .14); }
+  tr.evrow.rulealert td:first-child { box-shadow: inset 4px 0 0 var(--crit); }
+  .rtag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: bold; background: #5a1a1a; color: #ffd9d9; border: 1px solid #a33; }
+  .rtag.hit { background: #4a3608; color: #ffe9b0; border-color: #a8841c; }
+  .rreason { color: #ffd27a; font-size: 12px; margin-top: 2px; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v6.4 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v6.5 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -387,6 +415,41 @@
     </div>
   </details>
 
+  <details class="watch" id="liveRulesPanel" open>
+    <summary>Live Watch Rules <span id="lrSummary" style="color:var(--muted);font-weight:normal"></span></summary>
+    <div class="note">Tell SysWatch what to look out for. When a rule matches, the logger writes a plain-English <b>WATCH</b> alert, so it shows up in the live feed and in the <b>Alerts</b> tab, and the matching event gets a <b>RULE</b> badge. Rules are saved on this computer in <code>state\watch-rules.json</code> and checked by the logger in memory (no extra disk writes per event). Each rule raises at most one alert per minute, so a busy rule cannot flood the log.</div>
+    <div class="liverules">
+      <h3>Quick starter templates</h3>
+      <div class="lrtemplates">
+        <button type="button" id="lrTplApp" title="Fill in the form to watch for an app starting">Watch an App Start</button>
+        <button type="button" id="lrTplFolder" title="Fill in the form to watch for changes in a folder">Watch a Folder Change</button>
+        <button type="button" id="lrTplHost" title="Fill in the form to watch for a connection to an outbound host">Watch an Outbound Host</button>
+      </div>
+      <div class="lrform" id="lrForm">
+        <label>Name<input type="text" id="lrName" maxlength="80" placeholder="e.g. Notepad opened" autocomplete="off"></label>
+        <label>Type<select id="lrType">
+          <option value="process">App / Process starts</option>
+          <option value="folder">Watched folder changes</option>
+          <option value="host">Outbound host connects</option>
+        </select></label>
+        <label>Match text<input type="text" id="lrMatch" maxlength="200" placeholder="e.g. notepad, Downloads, 443" autocomplete="off"></label>
+        <label>Severity<select id="lrSeverity">
+          <option value="notice">Notice</option>
+          <option value="warning" selected>Warning</option>
+          <option value="error">Error</option>
+          <option value="critical">Critical</option>
+        </select></label>
+        <button type="button" id="lrAddBtn">Add Rule</button>
+        <span class="lrmsg" id="lrMsg"></span>
+      </div>
+      <div class="explain" id="lrTypeHelp" style="margin-left:0"></div>
+      <table class="lrlist" id="lrTable">
+        <thead><tr><th>Rule</th><th>Type</th><th>Match text</th><th>Severity</th><th>Status</th><th></th></tr></thead>
+        <tbody id="lrRows"></tbody>
+      </table>
+    </div>
+  </details>
+
   <section class="quickfilters" id="quickFilters" aria-label="Quick filters for the live feed">
     <span class="qlabel">Quick filters</span>
     <button type="button" class="quickpill active" data-quick="ALL" title="Show every event">All</button>
@@ -396,6 +459,9 @@
     <button type="button" class="quickpill" data-quick="ALERTS" title="Show only critical alerts">Alerts</button>
     <input id="quickSearch" type="search" placeholder="Search the live feed (app, file, keyword)..." autocomplete="off" aria-label="Search the live feed">
     <button type="button" class="quickclear" id="quickClear" title="Clear the search box">Clear</button>
+    <button type="button" class="feedpause" id="feedPauseBtn" title="Freeze the visible live feed so you can read or inspect events. Background logging and dashboard polling keep running.">Pause Feed</button>
+    <button type="button" class="jumpnew" id="jumpLatestBtn" title="Show the newest events and scroll to the top">Jump to Latest</button>
+    <span class="feedstate" id="feedState"></span>
     <span class="exportfiltered" id="exportFiltered" aria-label="Export the filtered live feed">
       <span class="qlabel">Export Filtered</span>
       <button type="button" class="fexport" id="exportFilteredCsv" title="Download only the events that match the active quick filter and search box, as a CSV spreadsheet">CSV</button>
@@ -478,7 +544,7 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v6.4 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v6.5 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
 <div id="inspectorBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
 <aside id="eventInspector" class="inspector" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle" aria-hidden="true">
@@ -733,6 +799,25 @@
     if (!data._keep) lastData = data;
     var events = data._keep ? (data.events || []) : viewEvents(data);
     if (!Array.isArray(events)) events = [events];
+    // v6.5: while the feed is paused, keep the visible rows (and inspector rows) frozen.
+    var fkey = state.category + '|' + state.q + '|' + state.date;
+    var skipFeed = feedPaused && !feedForceRender && fkey === feedFrozenFilter && currentEvents.length > 0;
+    if (skipFeed) {
+      var pn = 0;
+      events.forEach(function (e) { if (!feedShownKeys[eventKey(e)]) pn++; });
+      feedPendingNew = pn;
+      updateJumpBadge();
+      return;
+    }
+    if (!feedPaused) {
+      var sn = 0;
+      if (feedAway) events.forEach(function (e) { if (!feedShownKeys[eventKey(e)]) sn++; });
+      if (feedAway) feedScrolledNew += sn;
+    }
+    feedShownKeys = {};
+    events.forEach(function (e) { feedShownKeys[eventKey(e)] = true; });
+    feedFrozenFilter = fkey;
+    if (feedPaused) feedPendingNew = 0;
     currentEvents = events;
     var html = '';
     events.forEach(function (e, idx) {
@@ -741,13 +826,15 @@
       var key = eventKey(e);
       var isOpen = state.debug && openRaw[key];
       var reasons = matchReasons(e);
+      var rr = ruleReasons(e);
+      var rAlert = rr.some(function (x) { return x.alert; });
       var attn = (state.category === 'NEEDS');
-      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + (reasons.length ? ' watchhit' : '') + (attn ? ' attention' : '') + (inspectorKey && inspectorKey === key ? ' selected' : '') + '" data-idx="' + idx + '" tabindex="0" title="Click to open the Event Inspector" aria-label="Open the Event Inspector for this event">' +
+      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + (reasons.length ? ' watchhit' : '') + (rAlert ? ' rulealert' : (rr.length ? ' rulehit' : '')) + (attn ? ' attention' : '') + (inspectorKey && inspectorKey === key ? ' selected' : '') + '" data-idx="' + idx + '" tabindex="0" title="Click to open the Event Inspector" aria-label="Open the Event Inspector for this event">' +
         '<td class="time" title="' + esc(e.timestamp) + '">' + esc(fmtTime(e.timestamp)) + '</td>' +
-        '<td><span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span>' + (reasons.length ? '<span class="wtag" title="' + esc(reasons.join(' ')) + '">WATCH</span>' : '') + '</td>' +
+        '<td><span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span>' + (reasons.length ? '<span class="wtag" title="' + esc(reasons.join(' ')) + '">WATCH</span>' : '') + rr.map(function (x) { return '<span class="rtag' + (x.alert ? '' : ' hit') + '" title="' + esc(x.text) + '">' + (x.alert ? 'RULE ALERT' : 'RULE') + '</span>'; }).join('') + '</td>' +
         '<td><span class="a-badge">' + esc(e.action) + '</span><span class="sev ' + esc(sev) + '">' + esc(sev) + '</span></td>' +
         '<td class="detail">' + esc(e.detail) + '</td>' +
-        '<td class="plain">' + (attn ? '<span class="why">Why it matters:</span>' : '') + esc(e.plain_english) + reasons.map(function (r) { return '<div class="wreason">' + esc(r) + '</div>'; }).join('') + '</td>' +
+        '<td class="plain">' + (attn ? '<span class="why">Why it matters:</span>' : '') + esc(e.plain_english) + reasons.map(function (r) { return '<div class="wreason">' + esc(r) + '</div>'; }).join('') + rr.map(function (x) { return '<div class="rreason">' + esc(x.text) + '</div>'; }).join('') + '</td>' +
         '</tr>';
       if (isOpen) {
         var raw = '';
@@ -900,6 +987,8 @@
       loadNeedsCount();
       loadSummary(false);
       loadDayAll(false);
+      loadLiveRules(false);
+      updateJumpBadge();
       $('connInfo').textContent = 'updated ' + new Date().toLocaleTimeString();
       $('connInfo').className = 'meta';
     }).catch(function () {
@@ -936,7 +1025,7 @@
     var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
     if (state.debug && wasPaused) { state.paused = false; loadDebug(); state.paused = true; }
   });
-  // v6.4: clicking a row opens the Event Inspector (see below).
+  // v6.5: clicking a row opens the Event Inspector (see below).
 
   $('pauseBtn').addEventListener('click', function () {
     state.paused = !state.paused;
@@ -947,7 +1036,7 @@
   });
 
 
-  // ---------- v6.4: quick-filter pills + live feed search ----------
+  // ---------- v6.5: quick-filter pills + live feed search ----------
   function syncQuickFilters() {
     Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-quick') === state.category);
@@ -1284,7 +1373,7 @@
   });
 
 
-  // ---------- v6.4: Plain-English Event Inspector ----------
+  // ---------- v6.5: Plain-English Event Inspector ----------
   var inspectorKey = '';        // event key of the row shown in the drawer
   var inspectorEvent = null;    // the event object shown in the drawer
   var inspectorReturnFocus = null;
@@ -1528,7 +1617,7 @@
     } else { fallback(); }
   });
 
-  // ---------- v6.4: Export Filtered (active quick filter + search) ----------
+  // ---------- v6.5: Export Filtered (active quick filter + search) ----------
   function filteredLabel() {
     var names = { ALL: 'All', PROC: 'Process', NET: 'Network', FILE: 'File', ALERTS: 'Alerts' };
     var c = state.category || 'ALL';
@@ -1582,7 +1671,7 @@
   $('exportFilteredCsv').addEventListener('click', function () { exportFiltered('csv'); });
   $('exportFilteredJsonl').addEventListener('click', function () { exportFiltered('jsonl'); });
 
-  // ---------- v6.4: Storage & SSD Mode header badge ----------
+  // ---------- v6.5: Storage & SSD Mode header badge ----------
   function renderSsdBadge(s) {
     var el = $('ssdBadge');
     if (!el || !s) return;
@@ -1606,7 +1695,7 @@
       (ssd.status_interval_sec ? '; status.json is updated about every ' + ssd.status_interval_sec + ' seconds' : '') + '.';
   }
 
-  // ---------- v6.4: Last 5 Minutes live activity summary ----------
+  // ---------- v6.5: Last 5 Minutes live activity summary ----------
   function renderRecent5(s) {
     var r = s && s.recent_5min;
     if (!r) return;
@@ -1619,7 +1708,7 @@
     if (t) t.textContent = r.sentence || '';
   }
 
-  // ---------- v6.4: Storage & SSD Mode clickable popover ----------
+  // ---------- v6.5: Storage & SSD Mode clickable popover ----------
   var lastStatusForPop = null;
   function ctTime(ts) {
     if (!ts) return 'none yet';
@@ -1669,6 +1758,188 @@
     });
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') toggleSsdPopover(false); });
   }
+
+
+  // ---------- v6.5: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
+  var liveRules = [];
+  var lrLoadedAt = 0;
+  var lrTypeNames = { process: 'App / Process starts', folder: 'Watched folder changes', host: 'Outbound host connects' };
+  function lrMsg(text, err) {
+    var el = $('lrMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'lrmsg' + (err ? ' err' : '');
+  }
+  function lrHelp() {
+    var t = $('lrType').value;
+    var txt = 'App / Process starts: matches when a program whose name contains the match text starts (for example "notepad").';
+    if (t === 'folder') txt = 'Watched folder changes: matches when a file whose path contains the match text is created, changed, renamed or deleted (for example "Downloads").';
+    if (t === 'host') txt = 'Outbound host connects: matches when a program opens a connection whose remote address or port contains the match text (for example "443" or an IP address).';
+    $('lrTypeHelp').textContent = txt;
+  }
+  function renderLiveRules() {
+    var body = $('lrRows');
+    if (!body) return;
+    var on = liveRules.filter(function (r) { return r.enabled; }).length;
+    $('lrSummary').textContent = '(' + liveRules.length + ' saved, ' + on + ' enabled)';
+    if (!liveRules.length) {
+      body.innerHTML = '<tr><td colspan="6" class="meta">No Live Watch Rules yet. Click a starter template above to make one.</td></tr>';
+      return;
+    }
+    body.innerHTML = liveRules.map(function (r) {
+      return '<tr class="' + (r.enabled ? '' : 'off') + '">' +
+        '<td><b>' + esc(r.name) + '</b></td>' +
+        '<td><span class="lrtype">' + esc(lrTypeNames[r.type] || r.type) + '</span></td>' +
+        '<td>' + esc(r.match) + '</td>' +
+        '<td>' + esc(r.severity) + '</td>' +
+        '<td>' + (r.enabled ? 'Enabled' : 'Disabled') + '</td>' +
+        '<td><button type="button" data-lr-toggle="' + esc(r.id) + '">' + (r.enabled ? 'Disable' : 'Enable') + '</button> ' +
+        '<button type="button" data-lr-del="' + esc(r.id) + '">Delete</button></td></tr>';
+    }).join('');
+  }
+  function loadLiveRules(force) {
+    if (!force && (Date.now() - lrLoadedAt) < 5000) return;
+    lrLoadedAt = Date.now();
+    fetch('/api/watch-rules', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      var list = j && j.rules ? j.rules : [];
+      if (!Array.isArray(list)) list = [list];
+      var before = JSON.stringify(liveRules);
+      liveRules = list;
+      renderLiveRules();
+      if (before !== JSON.stringify(liveRules) && lastData && !(feedPaused && !feedForceRender)) renderEvents(lastData);
+    }).catch(function () { lrMsg('Could not load watch rules.', true); });
+  }
+  function postLiveRule(payload, doneText) {
+    return fetch('/api/watch-rules', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'X-SysWatch-Control': '1' },
+      body: JSON.stringify(payload)
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (res) {
+      if (!res.ok || !res.j.ok) { lrMsg((res.j && res.j.error) || 'Could not save the rule.', true); return; }
+      var list = res.j.rules || [];
+      if (!Array.isArray(list)) list = [list];
+      liveRules = list;
+      renderLiveRules();
+      lrMsg(doneText || 'Saved.');
+      if (lastData) renderEvents(lastData);
+    }).catch(function () { lrMsg('Dashboard server not reachable.', true); });
+  }
+  function ruleReasons(e) {
+    var out = [];
+    var cat = String(e.category || '').toUpperCase();
+    var act = String(e.action || '').toUpperCase();
+    var det = String(e.detail || '');
+    if (cat === 'EVT' && (act === 'WATCH' || act === 'WATCHERR' || act === 'WATCHCRT')) {
+      var m = /^Watch rule "([^"]*)"/.exec(det);
+      out.push({ alert: true, text: 'Live Watch Rule alert' + (m ? ': "' + m[1] + '"' : '') });
+      return out;
+    }
+    var dl = det.toLowerCase();
+    liveRules.forEach(function (r) {
+      if (!r.enabled || !r.match) return;
+      var ml = String(r.match).toLowerCase();
+      var hit = false;
+      if (r.type === 'process') hit = (cat === 'PROC' && act === 'STARTED' && dl.indexOf(ml) >= 0);
+      else if (r.type === 'folder') hit = (cat === 'FILE' && dl.indexOf(ml) >= 0);
+      else if (r.type === 'host') {
+        if (cat === 'NET' && act === 'CONNECT') {
+          var remote = dl;
+          var arrow = dl.indexOf(' -> ');
+          if (arrow >= 0) remote = dl.substring(arrow + 4);
+          hit = remote.indexOf(ml) >= 0;
+        }
+      }
+      if (hit) out.push({ alert: false, text: 'Matched Live Watch Rule "' + r.name + '" (' + (lrTypeNames[r.type] || r.type) + ', severity ' + r.severity + ')' });
+    });
+    return out;
+  }
+  function lrTemplate(type, name, placeholder) {
+    $('lrType').value = type;
+    $('lrName').value = name;
+    $('lrMatch').value = '';
+    $('lrMatch').placeholder = placeholder;
+    lrHelp();
+    $('liveRulesPanel').open = true;
+    $('lrMatch').focus();
+    lrMsg('Fill in the match text, then click Add Rule.');
+  }
+  $('lrTplApp').addEventListener('click', function () { lrTemplate('process', 'Watch an app start', 'app name, e.g. notepad'); });
+  $('lrTplFolder').addEventListener('click', function () { lrTemplate('folder', 'Watch a folder change', 'folder name or path, e.g. Downloads'); });
+  $('lrTplHost').addEventListener('click', function () { lrTemplate('host', 'Watch an outbound host', 'remote host, IP or port, e.g. 443'); });
+  $('lrType').addEventListener('change', lrHelp);
+  $('lrAddBtn').addEventListener('click', function () {
+    var match = ($('lrMatch').value || '').trim();
+    if (!match) { lrMsg('Type the text to match first.', true); $('lrMatch').focus(); return; }
+    var name = ($('lrName').value || '').trim() || match;
+    postLiveRule({ op: 'add', rule: { name: name, type: $('lrType').value, match: match, severity: $('lrSeverity').value, enabled: true } }, 'Rule added. The logger picks it up within a few seconds.').then(function () {
+      $('lrMatch').value = '';
+    });
+  });
+  $('lrMatch').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') $('lrAddBtn').click(); });
+  $('lrRows').addEventListener('click', function (ev) {
+    var b = ev.target;
+    if (!b || !b.getAttribute) return;
+    var t = b.getAttribute('data-lr-toggle');
+    var d = b.getAttribute('data-lr-del');
+    if (t) postLiveRule({ op: 'toggle', id: t }, 'Rule updated.');
+    if (d) postLiveRule({ op: 'delete', id: d }, 'Rule deleted.');
+  });
+  lrHelp();
+  loadLiveRules(true);
+
+  // ---------- v6.5: Pause Feed / Resume + Jump to Latest ----------
+  var feedPaused = false;
+  var feedForceRender = false;
+  var feedShownKeys = {};
+  var feedPendingNew = 0;
+  var feedScrolledNew = 0;
+  var feedAway = false;
+  function feedTableTop() {
+    var tw = document.querySelector('.tablewrap');
+    if (!tw) return 0;
+    return tw.getBoundingClientRect().top + (window.pageYOffset || document.documentElement.scrollTop || 0);
+  }
+  function updateJumpBadge() {
+    var btn = $('jumpLatestBtn');
+    if (!btn) return;
+    var n = feedPaused ? feedPendingNew : (feedAway ? feedScrolledNew : 0);
+    var show = feedPaused || (feedAway && feedScrolledNew > 0);
+    btn.classList.toggle('show', show);
+    btn.textContent = 'Jump to Latest (' + n + ' new)';
+    $('feedPauseBtn').textContent = feedPaused ? 'Resume Feed' : 'Pause Feed';
+    $('feedPauseBtn').classList.toggle('paused', feedPaused);
+    $('feedState').textContent = feedPaused ? 'Feed paused - logging continues in the background' : '';
+  }
+  function jumpToLatest() {
+    feedPaused = false;
+    feedPendingNew = 0;
+    feedScrolledNew = 0;
+    feedAway = false;
+    feedForceRender = true;
+    try {
+      if (lastData) renderEvents(lastData);
+    } finally { feedForceRender = false; }
+    updateJumpBadge();
+    var top = Math.max(0, feedTableTop() - 10);
+    try { window.scrollTo({ top: top, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, top); }
+    if (!state.paused) load();
+  }
+  $('feedPauseBtn').addEventListener('click', function () {
+    if (feedPaused) { jumpToLatest(); return; }
+    feedPaused = true;
+    feedPendingNew = 0;
+    updateJumpBadge();
+  });
+  $('jumpLatestBtn').addEventListener('click', jumpToLatest);
+  window.addEventListener('scroll', function () {
+    var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+    var away = y > (feedTableTop() + 150);
+    if (away !== feedAway) {
+      feedAway = away;
+      if (!away) feedScrolledNew = 0;
+      updateJumpBadge();
+    }
+  }, { passive: true });
 
   applyDebugUi();
   load();

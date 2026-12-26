@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v6.4 live web dashboard server (localhost only).
+    SysWatch v6.5 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -61,7 +61,7 @@ param(
     [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v6.4'
+$script:Version = 'v6.5'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -730,7 +730,7 @@ function Send-Export {
             try { $Context.Response.Headers['X-SysWatch-Export-Rows'] = [string]$r.Rows } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Matched'] = [string]$r.Matched } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v6.4' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v6.5' } catch { }
             Send-ChunkedBytes $Context 200 $type ([byte[]]$r.Body)
             return
         }
@@ -896,7 +896,7 @@ function Get-StatusResponse {
             $resp['disk_guard']['rotation_status'] = $span.rotation_status
         }
     } catch { }
-    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v6.4' } else { 'powershell' })
+    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v6.5' } else { 'powershell' })
     return $resp
 }
 
@@ -2038,13 +2038,242 @@ function Send-Text {
     Send-Response $Context $Code 'text/plain; charset=utf-8' ($Utf8.GetBytes($Text))
 }
 
+# =====================================================================
+#  v6.5: LIVE WATCH RULES API  (state\watch-rules.json)
+# =====================================================================
+#  GET  /api/watch-rules   list the saved rules
+#  POST /api/watch-rules   add / update / toggle / delete a rule
+#       (localhost dashboard only, needs the X-SysWatch-Control: 1 header)
+#  The logger re-reads this file only when its LastWriteTimeUtc changes.
+
+function Get-WatchRulesFile { return (Join-Path $StatePath 'watch-rules.json') }
+
+function ConvertTo-JsonAsciiString {
+    param([string]$s)
+    if ($null -eq $s) { return '""' }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('"')
+    foreach ($ch in $s.ToCharArray()) {
+        $c = [int]$ch
+        if ($ch -eq '"') { [void]$sb.Append('\"') }
+        elseif ($ch -eq '\') { [void]$sb.Append('\\') }
+        elseif ($c -lt 32 -or $c -gt 126) { [void]$sb.Append(('\u{0:x4}' -f $c)) }
+        else { [void]$sb.Append($ch) }
+    }
+    [void]$sb.Append('"')
+    return $sb.ToString()
+}
+
+function ConvertTo-CleanText {
+    param([string]$s, [int]$Max)
+    if ($null -eq $s) { return '' }
+    $t = ($s -replace '[\x00-\x1f\x7f]', ' ').Trim()
+    if ($t.Length -gt $Max) { $t = $t.Substring(0, $Max) }
+    return $t
+}
+
+function Get-WatchRuleType {
+    param([string]$t)
+    $x = ([string]$t).Trim().ToLowerInvariant()
+    if ($x -eq 'app' -or $x -eq 'process') { return 'process' }
+    if ($x -eq 'folder' -or $x -eq 'file') { return 'folder' }
+    if ($x -eq 'host' -or $x -eq 'outbound' -or $x -eq 'outbound_host' -or $x -eq 'outbound host') { return 'host' }
+    return ''
+}
+
+# Read the rules as a list of ordered objects. Seeds an empty file if missing.
+function Read-WatchRules {
+    $file = Get-WatchRulesFile
+    $list = New-Object System.Collections.ArrayList
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        try { Save-WatchRules @() } catch { }
+        return ,$list
+    }
+    $doc = Read-JsonFile $file
+    if ($null -eq $doc) { return ,$list }
+    $raw = $doc
+    if (-not ($doc -is [System.Array]) -and $doc.PSObject.Properties['rules']) { $raw = $doc.rules }
+    foreach ($r in @($raw)) {
+        if ($null -eq $r) { continue }
+        $type = Get-WatchRuleType ([string](Get-Prop $r 'type'))
+        $match = ConvertTo-CleanText ([string](Get-Prop $r 'match')) 200
+        if (-not $type -or -not $match) { continue }
+        $enabled = $true
+        $en = Get-Prop $r 'enabled'
+        if ($null -ne $en) { $enabled = [bool]$en }
+        $sev = ([string](Get-Prop $r 'severity')).Trim().ToLowerInvariant()
+        if (@('info', 'notice', 'warning', 'error', 'critical') -notcontains $sev) { $sev = 'warning' }
+        $name = ConvertTo-CleanText ([string](Get-Prop $r 'name')) 80
+        if (-not $name) { $name = $match }
+        $id = ConvertTo-CleanText ([string](Get-Prop $r 'id')) 60
+        if (-not $id) { $id = 'wr-' + [guid]::NewGuid().ToString('N').Substring(0, 10) }
+        [void]$list.Add([ordered]@{
+            id = $id; name = $name; type = $type; match = $match; severity = $sev; enabled = $enabled
+            created_at = [string](Get-Prop $r 'created_at')
+        })
+    }
+    return ,$list
+}
+
+function Save-WatchRules {
+    param($Rules)
+    if (-not (Test-Path -LiteralPath $StatePath -PathType Container)) { New-Item -ItemType Directory -Path $StatePath -Force | Out-Null }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('{' + [char]10 + '  "version": 1,' + [char]10 + '  "rules": [')
+    $arr = @($Rules)
+    for ($i = 0; $i -lt $arr.Count; $i++) {
+        $r = $arr[$i]
+        if ($i -gt 0) { [void]$sb.Append(',') }
+        [void]$sb.Append([char]10 + '    { ')
+        [void]$sb.Append('"id": ' + (ConvertTo-JsonAsciiString ([string]$r.id)))
+        [void]$sb.Append(', "name": ' + (ConvertTo-JsonAsciiString ([string]$r.name)))
+        [void]$sb.Append(', "type": ' + (ConvertTo-JsonAsciiString ([string]$r.type)))
+        [void]$sb.Append(', "match": ' + (ConvertTo-JsonAsciiString ([string]$r.match)))
+        [void]$sb.Append(', "severity": ' + (ConvertTo-JsonAsciiString ([string]$r.severity)))
+        [void]$sb.Append(', "enabled": ' + $(if ([bool]$r.enabled) { 'true' } else { 'false' }))
+        if ($r.created_at) { [void]$sb.Append(', "created_at": ' + (ConvertTo-JsonAsciiString ([string]$r.created_at))) }
+        [void]$sb.Append(' }')
+    }
+    if ($arr.Count -gt 0) { [void]$sb.Append([char]10 + '  ') }
+    [void]$sb.Append(']' + [char]10 + '}' + [char]10)
+    $file = Get-WatchRulesFile
+    $tmp = $file + '.tmp'
+    [System.IO.File]::WriteAllText($tmp, $sb.ToString(), $Utf8)
+    for ($attempt = 1; $attempt -le 10; $attempt++) {
+        try {
+            if ([System.IO.File]::Exists($file)) {
+                try { [System.IO.File]::Replace($tmp, $file, [NullString]::Value) }
+                catch [System.PlatformNotSupportedException] { [System.IO.File]::Delete($file); [System.IO.File]::Move($tmp, $file) }
+            } else {
+                [System.IO.File]::Move($tmp, $file)
+            }
+            return
+        } catch {
+            if ($attempt -eq 10) { throw }
+            Start-Sleep -Milliseconds 30
+        }
+    }
+}
+
+function Get-WatchRulesResponse {
+    $rules = Read-WatchRules
+    $on = 0
+    foreach ($r in $rules) { if ($r.enabled) { $on++ } }
+    return [ordered]@{
+        ok = $true; version = $script:Version; file = (Get-WatchRulesFile)
+        count = $rules.Count; enabled_count = $on; rules = @($rules.ToArray())
+        types = @('process', 'folder', 'host')
+    }
+}
+
+function Read-RequestBody {
+    param($Request)
+    if ($Request.ContentLength64 -gt 65536) { throw 'Request too large.' }
+    $enc = $Request.ContentEncoding
+    if (-not $enc) { $enc = [System.Text.Encoding]::UTF8 }
+    $reader = New-Object System.IO.StreamReader($Request.InputStream, $enc)
+    try { return $reader.ReadToEnd() } finally { $reader.Close() }
+}
+
+# Apply one change: op = add | update | toggle | delete.
+function Invoke-WatchRulesChange {
+    param([string]$Body)
+    $req = $null
+    try { if ($Body -and $Body.Trim()) { $req = $Body | ConvertFrom-Json } } catch { $req = $null }
+    if ($null -eq $req) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Send a JSON body, for example {"op":"add","rule":{...}}.' } } }
+    $op = ([string](Get-Prop $req 'op')).Trim().ToLowerInvariant()
+    if (-not $op) { $op = ([string](Get-Prop $req 'action')).Trim().ToLowerInvariant() }
+    if (@('add', 'update', 'toggle', 'delete', 'remove') -notcontains $op) {
+        return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Unknown op. Use add, update, toggle or delete.' } }
+    }
+    $rules = Read-WatchRules
+    $src = Get-Prop $req 'rule'
+    if ($null -eq $src) { $src = $req }
+    $id = ConvertTo-CleanText ([string](Get-Prop $req 'id')) 60
+    if (-not $id) { $id = ConvertTo-CleanText ([string](Get-Prop $src 'id')) 60 }
+    $changed = $null
+
+    if ($op -eq 'add') {
+        if ($rules.Count -ge 100) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'You already have 100 watch rules. Delete one first.' } } }
+        $type = Get-WatchRuleType ([string](Get-Prop $src 'type'))
+        $match = ConvertTo-CleanText ([string](Get-Prop $src 'match')) 200
+        if (-not $type) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Choose a rule type: process (app starts), folder (folder changes) or host (outbound host).' } } }
+        if (-not $match) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Type the text to match, for example notepad, Downloads or 443.' } } }
+        $sev = ([string](Get-Prop $src 'severity')).Trim().ToLowerInvariant()
+        if (-not $sev) { $sev = 'warning' }
+        if (@('info', 'notice', 'warning', 'error', 'critical') -notcontains $sev) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Severity must be info, notice, warning, error or critical.' } } }
+        $name = ConvertTo-CleanText ([string](Get-Prop $src 'name')) 80
+        if (-not $name) { $name = $match }
+        $enabled = $true
+        $en = Get-Prop $src 'enabled'
+        if ($null -ne $en) { $enabled = [bool]$en }
+        $changed = [ordered]@{
+            id = 'wr-' + [guid]::NewGuid().ToString('N').Substring(0, 10); name = $name; type = $type; match = $match
+            severity = $sev; enabled = $enabled
+            created_at = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+        }
+        [void]$rules.Add($changed)
+    } else {
+        if (-not $id) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Give the id of the rule.' } } }
+        $idx = -1
+        for ($i = 0; $i -lt $rules.Count; $i++) { if ([string]$rules[$i].id -eq $id) { $idx = $i; break } }
+        if ($idx -lt 0) { return [ordered]@{ code = 404; body = [ordered]@{ ok = $false; error = 'No watch rule has that id.' } } }
+        $cur = $rules[$idx]
+        if ($op -eq 'delete' -or $op -eq 'remove') {
+            $changed = $cur
+            $rules.RemoveAt($idx)
+        } elseif ($op -eq 'toggle') {
+            $en = Get-Prop $req 'enabled'
+            if ($null -eq $en) { $en = Get-Prop $src 'enabled' }
+            if ($null -ne $en -and $req -ne $src) { $cur.enabled = [bool]$en }
+            elseif ($null -ne (Get-Prop $req 'enabled')) { $cur.enabled = [bool](Get-Prop $req 'enabled') }
+            else { $cur.enabled = -not [bool]$cur.enabled }
+            $changed = $cur
+        } else {
+            $t = Get-Prop $src 'type'
+            if ($null -ne $t) {
+                $nt = Get-WatchRuleType ([string]$t)
+                if (-not $nt) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Rule type must be process, folder or host.' } } }
+                $cur.type = $nt
+            }
+            $m = Get-Prop $src 'match'
+            if ($null -ne $m) {
+                $nm = ConvertTo-CleanText ([string]$m) 200
+                if (-not $nm) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'The match text cannot be empty.' } } }
+                $cur.match = $nm
+            }
+            $n = Get-Prop $src 'name'
+            if ($null -ne $n) { $nn = ConvertTo-CleanText ([string]$n) 80; if ($nn) { $cur.name = $nn } }
+            $sv = Get-Prop $src 'severity'
+            if ($null -ne $sv) {
+                $ns = ([string]$sv).Trim().ToLowerInvariant()
+                if (@('info', 'notice', 'warning', 'error', 'critical') -notcontains $ns) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Severity must be info, notice, warning, error or critical.' } } }
+                $cur.severity = $ns
+            }
+            $en = Get-Prop $src 'enabled'
+            if ($null -ne $en) { $cur.enabled = [bool]$en }
+            $changed = $cur
+        }
+    }
+    try {
+        Save-WatchRules $rules
+    } catch {
+        return [ordered]@{ code = 500; body = [ordered]@{ ok = $false; error = ('Could not save watch-rules.json: ' + $_.Exception.Message) } }
+    }
+    $resp = Get-WatchRulesResponse
+    $resp['op'] = $op
+    $resp['rule'] = $changed
+    $resp['message'] = 'Watch rule ' + $(if ($op -eq 'remove') { 'delete' } else { $op }) + ' saved. The logger picks it up within a few seconds.'
+    return [ordered]@{ code = 200; body = $resp }
+}
+
 function Handle-Request {
     param($Context)
     $req = $Context.Request
     $path = $req.Url.AbsolutePath
     if ($req.HttpMethod -eq 'POST') {
         # v6 control endpoints (localhost dashboard only).
-        $control = @('/api/logger/start', '/api/logger/stop', '/api/logs/prune')
+        $control = @('/api/logger/start', '/api/logger/stop', '/api/logs/prune', '/api/watch-rules')
         if ($control -notcontains $path) {
             Send-Text $Context 405 'POST is only supported for the logger and cleanup buttons.'
             return
@@ -2057,6 +2286,13 @@ function Handle-Request {
             $r = Start-LoggerFromDashboard
         } elseif ($path -eq '/api/logger/stop') {
             $r = Stop-LoggerFromDashboard
+        } elseif ($path -eq '/api/watch-rules') {
+            # v6.5: add / update / toggle / delete a Live Watch Rule.
+            $bodyText = ''
+            try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
+            $wr = Invoke-WatchRulesChange $bodyText
+            Send-Json $Context ([int]$wr.code) $wr.body
+            return
         } else {
             $r = Invoke-LogRetention 'dashboard button'
         }
@@ -2095,6 +2331,10 @@ function Handle-Request {
     }
     if ($path -eq '/api/diagnostic-bundle') {
         Send-DiagnosticBundle $Context
+        return
+    }
+    if ($path -eq '/api/watch-rules') {
+        Send-Json $Context 200 (Get-WatchRulesResponse)
         return
     }
     if ($path -eq '/api/status') {

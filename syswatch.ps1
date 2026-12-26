@@ -199,7 +199,7 @@ $script:StopFlagFile = $null
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v6.4'
+$script:Version = 'v6.5'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
@@ -351,6 +351,193 @@ function Test-KeywordMatch {
     return $haystack.ToLowerInvariant().Contains($script:Keyword.ToLowerInvariant())
 }
 
+# =====================================================================
+#  v6.5: LIVE WATCH RULES  (state\watch-rules.json)
+# =====================================================================
+#  Alan can save simple rules from the dashboard (Live Watch Rules panel):
+#    process  - an app / process starts (matches the process name)
+#    folder   - a watched folder changes (matches the file path)
+#    host     - an outbound host connects (matches the remote host/IP/port)
+#  The rules file is re-read ONLY when its LastWriteTimeUtc changes, and
+#  that is checked at most every 2 seconds from the main loop, never per
+#  event. Matching happens in memory. A match writes one [EVT] WATCH alert
+#  (plain English + rule name). Each rule raises at most one alert every
+#  60 seconds, so a noisy rule cannot flood the logs.
+
+$script:WatchRulesFile       = $null
+$script:WatchRules           = @()
+$script:WatchRulesStamp      = $null
+$script:WatchRulesCheckedAt  = $null
+$script:WatchRulesCheckSec   = 2
+$script:WatchRuleCooldownSec = 60
+$script:WatchRuleLastAlert   = @{}
+$script:WatchRuleSuppressed  = @{}
+$script:WatchRuleHits        = 0
+$script:InWatchRule          = $false
+
+function Get-WatchRulesPath {
+    if ($script:StatePath) { return (Join-Path $script:StatePath 'watch-rules.json') }
+    return (Join-Path (Resolve-OutputDir $StateDir 'state') 'watch-rules.json')
+}
+
+# Create a starter (empty) rules file if it does not exist yet.
+function Initialize-WatchRules {
+    try {
+        $script:WatchRulesFile = Get-WatchRulesPath
+        $dir = Split-Path -Parent $script:WatchRulesFile
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return }
+        if (-not (Test-Path -LiteralPath $script:WatchRulesFile -PathType Leaf)) {
+            $seed = '{' + [char]10 + '  "version": 1,' + [char]10 + '  "rules": []' + [char]10 + '}' + [char]10
+            Write-FileAtomic $script:WatchRulesFile $seed
+        }
+    } catch {
+        Add-RecentError 'WATCH' ('Watch rules setup failed: ' + $_.Exception.Message)
+    }
+    $script:WatchRulesStamp = $null
+    $script:WatchRulesCheckedAt = $null
+    Update-WatchRules -Force
+}
+
+# Reload the rules only if the file changed since the last read.
+function Update-WatchRules {
+    param([switch]$Force)
+    try {
+        $now = Get-Date
+        if (-not $Force -and $null -ne $script:WatchRulesCheckedAt) {
+            if (($now - $script:WatchRulesCheckedAt).TotalSeconds -lt $script:WatchRulesCheckSec) { return }
+        }
+        $script:WatchRulesCheckedAt = $now
+        if (-not $script:WatchRulesFile) { $script:WatchRulesFile = Get-WatchRulesPath }
+        if (-not (Test-Path -LiteralPath $script:WatchRulesFile -PathType Leaf)) {
+            if ($null -ne $script:WatchRulesStamp) {
+                $script:WatchRules = @()
+                $script:WatchRulesStamp = $null
+            }
+            return
+        }
+        $stamp = [System.IO.File]::GetLastWriteTimeUtc($script:WatchRulesFile)
+        if (-not $Force -and $null -ne $script:WatchRulesStamp -and $stamp -eq $script:WatchRulesStamp) { return }
+        $text = [System.IO.File]::ReadAllText($script:WatchRulesFile)
+        $list = New-Object System.Collections.ArrayList
+        if ($text -and $text.Trim()) {
+            $doc = $text | ConvertFrom-Json
+            $raw = $doc
+            if ($doc -and -not ($doc -is [System.Array]) -and $doc.PSObject.Properties['rules']) { $raw = $doc.rules }
+            foreach ($r in @($raw)) {
+                if ($null -eq $r) { continue }
+                $type = ([string]$r.type).Trim().ToLowerInvariant()
+                if ($type -eq 'app') { $type = 'process' }
+                if ($type -eq 'outbound' -or $type -eq 'outbound_host') { $type = 'host' }
+                if (@('process', 'folder', 'host') -notcontains $type) { continue }
+                $match = ([string]$r.match).Trim()
+                if (-not $match) { continue }
+                $enabled = $true
+                if ($null -ne $r.enabled) { $enabled = [bool]$r.enabled }
+                $sev = ([string]$r.severity).Trim().ToLowerInvariant()
+                if (@('info', 'notice', 'warning', 'error', 'critical') -notcontains $sev) { $sev = 'warning' }
+                $name = ([string]$r.name).Trim()
+                if (-not $name) { $name = $match }
+                $id = [string]$r.id
+                if (-not $id) { $id = $type + ':' + $name + ':' + $match }
+                [void]$list.Add([pscustomobject]@{
+                    Id = $id; Name = $name; Type = $type; Match = $match
+                    MatchLower = $match.ToLowerInvariant(); Severity = $sev; Enabled = $enabled
+                })
+            }
+        }
+        $script:WatchRules = @($list.ToArray())
+        $script:WatchRulesStamp = $stamp
+        $on = @($script:WatchRules | Where-Object { $_.Enabled }).Count
+        Write-DebugEntry -Component 'WATCH' -Message ('Watch rules loaded: ' + $script:WatchRules.Count + ' rule(s), ' + $on + ' enabled.')
+    } catch {
+        # Keep the previous rules if the file is half-written or invalid.
+        Add-RecentError 'WATCH' ('Watch rules could not be read: ' + $_.Exception.Message)
+    }
+}
+
+# Check one event against the enabled rules (in memory only).
+function Test-WatchRules {
+    param([string]$Tag, [string]$Action, [string]$Detail, [datetime]$Time)
+    if ($script:InWatchRule) { return }
+    if ($script:WatchRules.Count -eq 0) { return }
+    if ($Tag -ne 'PROC' -and $Tag -ne 'FILE' -and $Tag -ne 'NET') { return }
+    $det = ''
+    if ($Detail) { $det = [string]$Detail }
+    $detLower = $det.ToLowerInvariant()
+    foreach ($rule in $script:WatchRules) {
+        if (-not $rule.Enabled) { continue }
+        $what = ''
+        if ($rule.Type -eq 'process') {
+            if ($Tag -ne 'PROC' -or $Action -ne 'STARTED') { continue }
+            $what = 'the app "' + $rule.Match + '" started'
+        } elseif ($rule.Type -eq 'folder') {
+            if ($Tag -ne 'FILE') { continue }
+            $what = 'something changed in the watched folder "' + $rule.Match + '"'
+        } elseif ($rule.Type -eq 'host') {
+            if ($Tag -ne 'NET' -or $Action -ne 'CONNECT') { continue }
+            $what = 'a program connected to the outbound host "' + $rule.Match + '"'
+        } else { continue }
+        $hay = $detLower
+        if ($rule.Type -eq 'host') {
+            # Only look at the remote side ("local -> remote"), not the local port.
+            $arrow = $detLower.IndexOf(' -> ')
+            if ($arrow -ge 0) { $hay = $detLower.Substring($arrow + 4) }
+        }
+        if (-not $hay.Contains($rule.MatchLower)) { continue }
+
+        $script:WatchRuleHits++
+        $now = Get-Date
+        $last = $script:WatchRuleLastAlert[$rule.Id]
+        if ($last -and (($now - $last).TotalSeconds -lt $script:WatchRuleCooldownSec)) {
+            $n = 0
+            if ($script:WatchRuleSuppressed.ContainsKey($rule.Id)) { $n = [int]$script:WatchRuleSuppressed[$rule.Id] }
+            $script:WatchRuleSuppressed[$rule.Id] = $n + 1
+            continue
+        }
+        $extra = ''
+        if ($script:WatchRuleSuppressed.ContainsKey($rule.Id) -and [int]$script:WatchRuleSuppressed[$rule.Id] -gt 0) {
+            $extra = ' (' + $script:WatchRuleSuppressed[$rule.Id] + ' more match(es) of this rule were grouped into this alert)'
+        }
+        $script:WatchRuleSuppressed[$rule.Id] = 0
+        $script:WatchRuleLastAlert[$rule.Id] = $now
+        $sevTag = $rule.Severity
+        $text = 'Watch rule "' + $rule.Name + '" matched: ' + $what + '. Event: [' + $Tag + '] ' + $Action + ' ' + (Limit-Text $det 300) + $extra + ' [severity: ' + $sevTag + ']'
+        $wact = 'WATCH'
+        if ($sevTag -eq 'critical') { $wact = 'WATCHCRT' } elseif ($sevTag -eq 'error') { $wact = 'WATCHERR' }
+        $script:InWatchRule = $true
+        try {
+            Write-Event 'EVT' $wact $text $Time
+        } catch {
+            Add-RecentError 'WATCH' ('Watch rule alert failed: ' + $_.Exception.Message)
+        } finally {
+            $script:InWatchRule = $false
+        }
+    }
+}
+
+# v6.5: run the Disk-Space Guard while the logger keeps running (every 60 s),
+# not only at startup. Older dated logs are pruned when the folder passes the
+# cap; today's active logs are never deleted, and logging is not interrupted.
+$script:LastGuardCheckAt = Get-Date
+$script:GuardCheckSec    = 60
+$script:GuardRunsLive    = 0
+
+function Update-DiskGuardLive {
+    try {
+        if (((Get-Date) - $script:LastGuardCheckAt).TotalSeconds -lt $script:GuardCheckSec) { return }
+        $script:LastGuardCheckAt = Get-Date
+        if (-not $script:DailyLogOk -or -not $script:DailyLogDir) { return }
+        $res = Invoke-LogRetention -Dir $script:DailyLogDir -Days $RetentionDays -MaxMB $MaxLogSizeMB -Reason 'live check'
+        $script:GuardRunsLive++
+        if ($res.deleted_count -gt 0) {
+            Save-DiskGuardSettings
+            Write-Notice ('Disk-Space Guard: removed ' + $res.deleted_count + ' old log file(s) to stay under ' + $MaxLogSizeMB + ' MB.') 'DarkYellow'
+        }
+    } catch {
+        Add-RecentError 'LOG' ('Live log cleanup check failed: ' + $_.Exception.Message)
+    }
+}
+
 # Record one event: count it, log it, and show it (if allowed).
 #   - Category toggles (1-6), the keyword filter (/) and Pause (P)
 #     only affect what is SHOWN. The session counts include everything.
@@ -364,6 +551,11 @@ function Write-Event {
 
     $script:Counts[$Tag] = $script:Counts[$Tag] + 1
     $script:TotalEvents++
+
+    # v6.5: Live Watch Rules - evaluated in memory; a match adds one [EVT] WATCH alert.
+    if (-not $script:InWatchRule -and $script:WatchRules.Count -gt 0) {
+        try { Test-WatchRules $Tag $Action $Detail $Time } catch { Add-RecentError 'WATCH' $_.Exception.Message }
+    }
 
     # v3: every [REG] and [EVT] event is a critical alert -> remember it
     # and write it to the alert hook files (independent of what is shown).
@@ -1476,6 +1668,9 @@ function Write-StatusFile {
 #   EVT CRIT -> critical   ERROR -> error   WARN / INFO (7045...) -> warning
 function Get-AlertSeverity {
     param([string]$Tag, [string]$Action)
+    # v6.5: Live Watch Rule alerts use the severity chosen in the rule.
+    if ($Tag -eq 'EVT' -and $Action -eq 'WATCHCRT') { return 'critical' }
+    if ($Tag -eq 'EVT' -and $Action -eq 'WATCHERR') { return 'error' }
     if ($Tag -eq 'REG') {
         if ($Action -eq 'REG-DEL') { return 'warning' }
         return 'critical'
@@ -1688,6 +1883,9 @@ function Get-PlainEnglishExplanation {
                 'INFO'       { return 'Windows recorded an important system event, such as software or a service being installed or removed: ' + $d }
                 'TEST-ALERT' { return 'This is only a test alert from SysWatch, used to check the alert hook and OpenRGB lights. Nothing actually happened.' }
                 'REPEAT'     { return $d }
+                'WATCH'      { return 'One of your Live Watch Rules matched: ' + $d }
+                'WATCHERR'   { return 'One of your Live Watch Rules (severity: error) matched: ' + $d }
+                'WATCHCRT'   { return 'One of your Live Watch Rules (severity: critical) matched: ' + $d }
             }
             return 'Windows recorded an event (' + $act + '): ' + $d
         }
@@ -1707,6 +1905,13 @@ function Get-EventSeverity {
         if ($Action -eq 'TEST-ALERT') { return 'warning' }
         # v6.1: the repeated-error summary is a warning, not an error itself.
         if ($Tag -eq 'EVT' -and $Action -eq 'REPEAT') { return 'warning' }
+        # v6.5: Live Watch Rule alerts carry the rule's chosen severity.
+        if ($Tag -eq 'EVT' -and $Action -eq 'WATCH') {
+            if ($Detail -match '\[severity: (info|notice)\]') { return 'notice' }
+            return 'warning'
+        }
+        if ($Tag -eq 'EVT' -and $Action -eq 'WATCHERR') { return 'error' }
+        if ($Tag -eq 'EVT' -and $Action -eq 'WATCHCRT') { return 'critical' }
         return (Get-AlertSeverity $Tag $Action)
     }
     if ($Tag -eq 'SYS') {
@@ -2609,6 +2814,7 @@ try {
     Write-DebugEntry -Component 'START' -Message ('SysWatch ' + $script:Version + ' starting (PID ' + $PID + ', PowerShell ' + $PSVersionTable.PSVersion + ', Debug Mode ' + $dbgStart + ', poll ' + $PollMs + ' ms, watching ' + $Path + ')')
     # v3: set up the alert hook folder + status.json (running: true).
     Initialize-AlertHook
+    Initialize-WatchRules   # v6.5: Live Watch Rules (state\watch-rules.json)
     # v6: now that the state folder exists, save the Disk-Space Guard settings.
     Save-DiskGuardSettings
     # Folders whose file changes we never report (our own output).
@@ -2784,6 +2990,11 @@ try {
             # v6.2: Write-StatusFile throttles routine updates to every ~10 seconds.
             Write-StatusFile $true
         }
+
+        # v6.5: reload Live Watch Rules only when watch-rules.json changed (checked every ~2 s).
+        Update-WatchRules
+        # v6.5: keep the 250 MB Disk-Space Guard working while the logger runs (every ~60 s).
+        Update-DiskGuardLive
 
         # v6.2: batched JSONL writes (every ~4 seconds or 50 buffered lines).
         Update-DailyLogFlush
