@@ -199,15 +199,15 @@ $script:StopFlagFile = $null
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v6.7'
+$script:Version = 'v6.8'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
     'FILE' = $true; 'PROC' = $true; 'NET' = $true
     'SVC'  = $true; 'REG'  = $true; 'EVT' = $true
-    'SYS'  = $true; 'DEV'  = $true
+    'SYS'  = $true; 'DEV'  = $true; 'PWR'  = $true
 }
-$script:Tags = @('FILE', 'PROC', 'NET', 'SVC', 'REG', 'EVT', 'SYS', 'DEV')
+$script:Tags = @('FILE', 'PROC', 'NET', 'SVC', 'REG', 'EVT', 'SYS', 'DEV', 'PWR')
 
 $script:Paused      = $false     # hotkey P
 $script:Quit        = $false     # hotkey Q
@@ -293,6 +293,7 @@ function Get-CategoryColor {
         'NET'  { return 'Magenta' }
         'SVC'  { return 'Yellow' }
         'DEV'  { return 'Cyan' }
+        'PWR'  { return 'Yellow' }
         'REG'  { return 'Red' }
         'SYS'  {
             if ($Action -like '*-CRIT') { return 'Red' }
@@ -864,34 +865,13 @@ function Add-FolderCount {
     }
 }
 
-# Create the FileSystemWatcher and subscribe to its events.
-# Without -Action, each event is placed in PowerShell's event queue.
-# The main loop later takes them out with Get-Event, so all printing
-# happens on one thread and lines never get mixed together.
-function Start-FileWatcher {
-    $resolved = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath
-    $script:Path = $resolved
-
-    $w = New-Object System.IO.FileSystemWatcher
-    $w.Path = $resolved
-    $w.IncludeSubdirectories = $true
-    $w.NotifyFilter = [System.IO.NotifyFilters]'FileName, DirectoryName, LastWrite, Size'
-    # Bigger buffer = fewer lost events during bursts of changes (max 64 KB).
-    $w.InternalBufferSize = 65536
-
-    $script:Subscribers += Register-ObjectEvent -InputObject $w -EventName Created -SourceIdentifier 'SysWatch.Created'
-    $script:Subscribers += Register-ObjectEvent -InputObject $w -EventName Changed -SourceIdentifier 'SysWatch.Changed'
-    $script:Subscribers += Register-ObjectEvent -InputObject $w -EventName Deleted -SourceIdentifier 'SysWatch.Deleted'
-    $script:Subscribers += Register-ObjectEvent -InputObject $w -EventName Renamed -SourceIdentifier 'SysWatch.Renamed'
-    $script:Subscribers += Register-ObjectEvent -InputObject $w -EventName Error   -SourceIdentifier 'SysWatch.Error'
-
-    $w.EnableRaisingEvents = $true
-    $script:Watcher = $w
-}
+# v6.8: the file watchers are created per configured folder by
+# Start-FileWatchers (see the v6.8 watched-folders section below).
 
 # Take all waiting file events out of the queue and print them.
 function Read-FileEvents {
-    $events = @(Get-Event | Where-Object { $script:FileEventIds -contains $_.SourceIdentifier } |
+    # v6.8: events from every per-folder watcher (SysWatch.FW<n>.<EventName>).
+    $events = @(Get-Event | Where-Object { $_.SourceIdentifier -like 'SysWatch.FW*' } |
                 Sort-Object EventIdentifier)
     foreach ($ev in $events) {
         try {
@@ -904,12 +884,15 @@ function Read-FileEvents {
 
             $a = $ev.SourceEventArgs
             $full = $a.FullPath
+            # v6.8: paused file watcher - drop the event quietly.
+            if ($script:FileWatchPaused) { continue }
+            if ((Test-OneDrivePath $full) -or (Test-OneDrivePath ([string]$a.OldFullPath))) { continue }
             if (Test-HiddenFileEvent $full) { continue }
 
             switch ($a.ChangeType.ToString()) {
                 'Created' {
                     Add-FolderCount $full
-                    Write-Event 'FILE' 'CREATED' $full $time
+                    Write-Event 'FILE' 'CREATED' $full $time -Extra (New-FileExtra $full)
                 }
                 'Changed' {
                     # Debounce: programs often write a file several times in a
@@ -925,11 +908,11 @@ function Read-FileEvents {
                     }
                     $script:LastChanged[$key] = $time
                     Add-FolderCount $full
-                    Write-Event 'FILE' 'MODIFIED' $full $time
+                    Write-Event 'FILE' 'MODIFIED' $full $time -Extra (New-FileExtra $full)
                 }
                 'Deleted' {
                     Add-FolderCount $full
-                    Write-Event 'FILE' 'DELETED' $full $time
+                    Write-Event 'FILE' 'DELETED' $full $time -Extra (New-FileExtra $full)
                 }
                 'Renamed' {
                     # The old name was hidden by the noise filter (or is in one of
@@ -937,10 +920,10 @@ function Read-FileEvents {
                     if ((Test-NoisyPath $a.OldFullPath) -or (Test-OwnPath $a.OldFullPath)) {
                         # Moved out of a noisy folder: show it as created.
                         Add-FolderCount $full
-                        Write-Event 'FILE' 'CREATED' $full $time
+                        Write-Event 'FILE' 'CREATED' $full $time -Extra (New-FileExtra $full)
                     } else {
                         Add-FolderCount $full
-                        Write-Event 'FILE' 'RENAMED' ($a.OldFullPath + ' -> ' + $full) $time
+                        Write-Event 'FILE' 'RENAMED' ($a.OldFullPath + ' -> ' + $full) $time -Extra (New-FileExtra $full ([string]$a.OldFullPath))
                     }
                 }
             }
@@ -958,6 +941,359 @@ function Read-FileEvents {
         foreach ($k in @($script:LastChanged.Keys)) {
             if ($script:LastChanged[$k] -lt $cutoff) { $script:LastChanged.Remove($k) }
         }
+    }
+}
+
+
+# =====================================================================
+#  v6.8: CONFIGURABLE LIVE FILE & FOLDER WATCHLIST (state\watched-folders.json)
+# =====================================================================
+#  The dashboard (Watched Folders panel) saves the list of folders to watch
+#  and a paused flag in state\watched-folders.json. The logger checks that
+#  file's LastWriteTimeUtc at most every 2 seconds and, when it changed,
+#  cleanly rebuilds its FileSystemWatcher instances. Only metadata is
+#  recorded (what changed, the path, the watched folder) - SysWatch never
+#  reads, modifies or moves any watched file.
+
+$script:WatchFoldersFile     = $null
+$script:WatchFoldersStamp    = $null
+$script:WatchFoldersCheckedAt = $null
+$script:WatchFoldersCheckSec = 2
+$script:WatchFolders         = @()
+$script:FileWatchPaused      = $false
+$script:FileWatchActive      = @()     # folders that currently have a live watcher
+$script:FileWatchMissing     = @()     # configured folders that do not exist right now
+$script:Watchers             = @()     # live FileSystemWatcher objects
+$script:FileWatchSubs        = @()     # their event subscriptions
+$script:FileWatchSeq         = 0
+$script:FileWatchRebuilds    = 0
+$script:DefaultWatchFolders  = @('C:\Users\donta\AI-Apps', 'C:\Users\donta\Desktop')
+
+function Get-WatchFoldersPath {
+    if ($script:StatePath) { return (Join-Path $script:StatePath 'watched-folders.json') }
+    return (Join-Path (Resolve-OutputDir $StateDir 'state') 'watched-folders.json')
+}
+
+function Get-DefaultWatchFolders {
+    $profile = $env:USERPROFILE
+    if (-not $profile) { $profile = 'C:\Users\donta' }
+    return @((Join-Path $profile 'AI-Apps'), (Join-Path $profile 'Desktop'))
+}
+
+function Test-OneDrivePath {
+    param([string]$P)
+    if (-not $P) { return $false }
+    return ($P.ToLowerInvariant().Replace('/', '\') -match '\\onedrive[^\\]*(\\|$)')
+}
+
+function Save-WatchFoldersFile {
+    param([string[]]$Folders, [bool]$Paused)
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('{' + [char]10 + '  "version": 1,' + [char]10 + '  "paused": ' + $(if ($Paused) { 'true' } else { 'false' }) + ',' + [char]10 + '  "folders": [')
+    for ($i = 0; $i -lt $Folders.Count; $i++) {
+        if ($i -gt 0) { [void]$sb.Append(',') }
+        [void]$sb.Append([char]10 + '    ' + (ConvertTo-Json -InputObject ([string]$Folders[$i]) -Compress))
+    }
+    if ($Folders.Count -gt 0) { [void]$sb.Append([char]10 + '  ') }
+    [void]$sb.Append(']' + [char]10 + '}' + [char]10)
+    Write-FileAtomic $script:WatchFoldersFile $sb.ToString()
+}
+
+function Initialize-WatchFolders {
+    try {
+        $script:WatchFoldersFile = Get-WatchFoldersPath
+        $dir = Split-Path -Parent $script:WatchFoldersFile
+        if ((Test-Path -LiteralPath $dir -PathType Container) -and -not (Test-Path -LiteralPath $script:WatchFoldersFile -PathType Leaf)) {
+            Save-WatchFoldersFile -Folders (Get-DefaultWatchFolders) -Paused $false
+        }
+    } catch {
+        Add-RecentError 'FILE' ('Watched folders setup failed: ' + $_.Exception.Message)
+    }
+    $script:WatchFoldersStamp = $null
+    $script:WatchFoldersCheckedAt = $null
+}
+
+# Read the watchlist file. Returns $true when the settings changed.
+function Read-WatchFolders {
+    param([switch]$Force)
+    $now = Get-Date
+    if (-not $Force -and $null -ne $script:WatchFoldersCheckedAt) {
+        if (($now - $script:WatchFoldersCheckedAt).TotalSeconds -lt $script:WatchFoldersCheckSec) { return $false }
+    }
+    $script:WatchFoldersCheckedAt = $now
+    try {
+        if (-not $script:WatchFoldersFile) { $script:WatchFoldersFile = Get-WatchFoldersPath }
+        $folders = $null
+        $paused = $false
+        $stamp = 'missing'
+        if (Test-Path -LiteralPath $script:WatchFoldersFile -PathType Leaf) {
+            $stamp = [string][System.IO.File]::GetLastWriteTimeUtc($script:WatchFoldersFile).Ticks
+            if (-not $Force -and $null -ne $script:WatchFoldersStamp -and $stamp -eq $script:WatchFoldersStamp) { return $false }
+            $text = [System.IO.File]::ReadAllText($script:WatchFoldersFile)
+            $doc = $null
+            if ($text -and $text.Trim()) { $doc = $text | ConvertFrom-Json }
+            if ($null -eq $doc) { return $false }
+            if ($null -ne $doc.paused) { $paused = [bool]$doc.paused }
+            $folders = @()
+            foreach ($f in @($doc.folders)) {
+                $p = ([string]$f).Trim().Trim('"')
+                if (-not $p) { continue }
+                if (Test-OneDrivePath $p) { continue }
+                try { $p = [System.IO.Path]::GetFullPath($p).TrimEnd('\') } catch { continue }
+                if ($folders -notcontains $p) { $folders += $p }
+            }
+        } else {
+            if (-not $Force -and $null -ne $script:WatchFoldersStamp -and $stamp -eq $script:WatchFoldersStamp) { return $false }
+            $folders = @(Get-DefaultWatchFolders)
+        }
+        $script:WatchFoldersStamp = $stamp
+        $script:WatchFolders = @($folders)
+        $script:FileWatchPaused = $paused
+        return $true
+    } catch {
+        # Half-written or invalid file: keep the current watchers and try again later.
+        Add-RecentError 'FILE' ('Watched folders could not be read: ' + $_.Exception.Message)
+        return $false
+    }
+}
+
+function Stop-FileWatchers {
+    foreach ($w in @($script:Watchers)) {
+        if ($w) { try { $w.EnableRaisingEvents = $false } catch { } }
+    }
+    foreach ($sub in @($script:FileWatchSubs)) {
+        if ($sub) { Unregister-Event -SubscriptionId $sub.SubscriptionId -ErrorAction SilentlyContinue }
+    }
+    $script:FileWatchSubs = @()
+    foreach ($w in @($script:Watchers)) {
+        if ($w) { try { $w.Dispose() } catch { } }
+    }
+    $script:Watchers = @()
+    if ($script:Watcher) {
+        try { $script:Watcher.EnableRaisingEvents = $false; $script:Watcher.Dispose() } catch { }
+        $script:Watcher = $null
+    }
+    Get-Event -ErrorAction SilentlyContinue | Where-Object { $_.SourceIdentifier -like 'SysWatch.FW*' } | Remove-Event -ErrorAction SilentlyContinue
+    $script:FileWatchActive = @()
+}
+
+# Build one FileSystemWatcher per configured folder (unless paused).
+function Start-FileWatchers {
+    Stop-FileWatchers
+    $script:FileWatchRebuilds++
+    $script:FileWatchMissing = @()
+    if ($script:FileWatchPaused) {
+        Write-DebugEntry -Component 'FILE' -Message 'File watcher is paused (watched-folders.json paused: true).'
+        return
+    }
+    $active = @()
+    foreach ($folder in @($script:WatchFolders)) {
+        if (-not (Test-Path -LiteralPath $folder -PathType Container)) {
+            $script:FileWatchMissing += $folder
+            continue
+        }
+        # Skip a folder that is already covered by another watched parent folder.
+        $covered = $false
+        foreach ($a in $active) {
+            if ($folder.ToLowerInvariant().StartsWith($a.ToLowerInvariant() + '\')) { $covered = $true }
+        }
+        if ($covered) { $active += $folder; continue }
+        try {
+            $script:FileWatchSeq++
+            $w = New-Object System.IO.FileSystemWatcher
+            $w.Path = $folder
+            $w.IncludeSubdirectories = $true
+            $w.NotifyFilter = [System.IO.NotifyFilters]'FileName, DirectoryName, LastWrite, Size'
+            $w.InternalBufferSize = 65536
+            $id = 'SysWatch.FW' + $script:FileWatchSeq
+            foreach ($en in @('Created', 'Changed', 'Deleted', 'Renamed', 'Error')) {
+                $script:FileWatchSubs += Register-ObjectEvent -InputObject $w -EventName $en -SourceIdentifier ($id + '.' + $en)
+            }
+            $w.EnableRaisingEvents = $true
+            $script:Watchers += $w
+            $active += $folder
+        } catch {
+            Add-RecentError 'FILE' ('Could not watch folder ' + $folder + ': ' + $_.Exception.Message)
+            $script:FileWatchMissing += $folder
+        }
+    }
+    $script:FileWatchActive = @($active)
+    if ($script:Watchers.Count -gt 0) { $script:Watcher = $script:Watchers[0] }
+    $script:Path = (@($script:WatchFolders) -join '; ')
+    Write-DebugEntry -Component 'FILE' -Message ('File watchers rebuilt: ' + $script:Watchers.Count + ' watcher(s) on ' + (@($active) -join '; '))
+}
+
+# Called from the main loop: reload + rebuild only when the file changed.
+function Update-FileWatchers {
+    try {
+        if (Read-WatchFolders) { Start-FileWatchers }
+    } catch {
+        Add-RecentError 'FILE' ('File watcher update failed: ' + $_.Exception.Message)
+    }
+}
+
+# Which configured watched folder contains this path?
+function Get-WatchedFolderFor {
+    param([string]$FullPath)
+    if (-not $FullPath) { return '' }
+    $low = $FullPath.ToLowerInvariant()
+    $best = ''
+    foreach ($f in @($script:WatchFolders)) {
+        $fl = ([string]$f).ToLowerInvariant().TrimEnd('\')
+        if ($low -eq $fl -or $low.StartsWith($fl + '\')) {
+            if ($fl.Length -gt $best.Length) { $best = [string]$f }
+        }
+    }
+    if (-not $best) { $best = [string](Split-Path -Parent $FullPath) }
+    return $best
+}
+
+function New-FileExtra {
+    param([string]$FullPath, [string]$OldPath = '')
+    $x = @{ path = [string]$FullPath; folder = (Get-WatchedFolderFor $FullPath) }
+    if ($OldPath) { $x['old_path'] = [string]$OldPath }
+    return $x
+}
+
+# =====================================================================
+#  v6.8: LIVE LOGON, SLEEP/WAKE & POWER EVENTS (PWR)
+# =====================================================================
+#  Two lightweight sources:
+#   1. Microsoft.Win32.SystemEvents (PowerModeChanged, SessionSwitch) when
+#      the session can deliver them.
+#   2. Read-only, no-admin Get-WinEvent polling of the System log every
+#      ~10 seconds with a time cursor: Kernel-Power 42 (sleep) / 107
+#      (resume) / 105 (power source change), Power-Troubleshooter 1 (wake),
+#      Kernel-General 12 (boot) / 13 (shutdown), Winlogon 7001 (logon) /
+#      7002 (logoff). Works in headless / background PowerShell.
+#  Duplicates (same action within 90 seconds, e.g. resume + wake) are merged.
+
+$script:PwrIntervalSec  = 10
+$script:PwrLastCheckAt  = $null
+$script:PwrCursor       = $null
+$script:PwrSeen         = @{}
+$script:PwrRecent       = @{}
+$script:PwrSubs         = @()
+$script:PwrSystemEvents = $false
+$script:PwrCount        = 0
+$script:PwrEventIds     = @('SysWatch.PWR.PowerMode', 'SysWatch.PWR.SessionSwitch')
+
+function Write-PowerEvent {
+    param([string]$Action, [string]$Text, [datetime]$Time = (Get-Date), [string]$Source = '', [string]$EventId = '')
+    $key = $Action
+    if ($Action -eq 'WAKE') { $key = 'WAKE' }
+    $prev = $script:PwrRecent[$key]
+    if ($prev -and [math]::Abs(($Time - $prev).TotalSeconds) -lt 90) { return }
+    $script:PwrRecent[$key] = $Time
+    $extra = @{ power_source = $Source }
+    if ($EventId) { $extra['event_id'] = [string]$EventId }
+    $extra['power_action'] = $Action
+    $script:PwrCount++
+    Write-Event 'PWR' $Action ($Text + $(if ($Source) { '  [' + $Source + ']' } else { '' })) $Time -Extra $extra
+}
+
+function Initialize-PowerWatch {
+    $script:PwrCursor = (Get-Date).AddSeconds(-2)
+    $script:PwrLastCheckAt = $null
+    try {
+        $asm = [Microsoft.Win32.SystemEvents]
+        $script:PwrSubs += Register-ObjectEvent -InputObject $asm -EventName PowerModeChanged -SourceIdentifier 'SysWatch.PWR.PowerMode' -ErrorAction Stop
+        $script:PwrSubs += Register-ObjectEvent -InputObject $asm -EventName SessionSwitch -SourceIdentifier 'SysWatch.PWR.SessionSwitch' -ErrorAction Stop
+        $script:PwrSystemEvents = $true
+    } catch {
+        $script:PwrSystemEvents = $false
+    }
+    Write-DebugEntry -Component 'PWR' -Message ('Power / logon watch started (SystemEvents subscribed: ' + $script:PwrSystemEvents + ', System log poll every ' + $script:PwrIntervalSec + ' s).')
+}
+
+function Read-PowerSystemEvents {
+    $events = @(Get-Event -ErrorAction SilentlyContinue | Where-Object { $script:PwrEventIds -contains $_.SourceIdentifier } | Sort-Object EventIdentifier)
+    foreach ($ev in $events) {
+        try {
+            $a = $ev.SourceEventArgs
+            $time = $ev.TimeGenerated
+            if ($ev.SourceIdentifier -eq 'SysWatch.PWR.PowerMode') {
+                $mode = [string]$a.Mode
+                if ($mode -eq 'Suspend') { Write-PowerEvent 'SLEEP' 'PC is going to sleep' $time 'SystemEvents' }
+                elseif ($mode -eq 'Resume') { Write-PowerEvent 'WAKE' 'PC woke up from sleep' $time 'SystemEvents' }
+                elseif ($mode -eq 'StatusChange') { Write-PowerEvent 'POWER_STATUS' 'Power status changed (for example plugged in or running on battery)' $time 'SystemEvents' }
+            } else {
+                $reason = [string]$a.Reason
+                switch ($reason) {
+                    'SessionLogon'  { Write-PowerEvent 'LOGON'  'User signed in to Windows' $time 'SystemEvents' }
+                    'SessionLogoff' { Write-PowerEvent 'LOGOFF' 'User signed out of Windows' $time 'SystemEvents' }
+                    'SessionLock'   { Write-PowerEvent 'LOCK'   'Windows was locked' $time 'SystemEvents' }
+                    'SessionUnlock' { Write-PowerEvent 'UNLOCK' 'User signed in or unlocked Windows' $time 'SystemEvents' }
+                }
+            }
+        } catch {
+            Add-RecentError 'PWR' $_.Exception.Message
+        } finally {
+            Remove-Event -EventIdentifier $ev.EventIdentifier -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Read-PowerEvents {
+    Read-PowerSystemEvents
+    $now = Get-Date
+    if ($null -ne $script:PwrLastCheckAt -and ($now - $script:PwrLastCheckAt).TotalSeconds -lt $script:PwrIntervalSec) { return }
+    $script:PwrLastCheckAt = $now
+    if ($null -eq $script:PwrCursor) { $script:PwrCursor = $now.AddSeconds(-2) }
+    $from = $script:PwrCursor.AddSeconds(-15)
+    $found = @()
+    try {
+        $found = @(Get-WinEvent -FilterHashtable @{
+            LogName = 'System'
+            ProviderName = @('Microsoft-Windows-Kernel-Power', 'Microsoft-Windows-Power-Troubleshooter', 'Microsoft-Windows-Kernel-General', 'Microsoft-Windows-Winlogon')
+            Id = @(42, 107, 105, 1, 12, 13, 7001, 7002)
+            StartTime = $from
+        } -ErrorAction Stop)
+    } catch {
+        if ($_.Exception.Message -notmatch 'No events were found') {
+            if ($script:DebugMode) { Write-DebugEntry -Component 'PWR' -Message ('Power event log read failed: ' + $_.Exception.Message) -IsError }
+        }
+        $found = @()
+    }
+    $newest = $script:PwrCursor
+    foreach ($e in @($found | Sort-Object TimeCreated)) {
+        $rid = 'System:' + [string]$e.RecordId
+        if ($script:PwrSeen.ContainsKey($rid)) { continue }
+        $script:PwrSeen[$rid] = $e.TimeCreated
+        if ($e.TimeCreated -gt $newest) { $newest = $e.TimeCreated }
+        $prov = [string]$e.ProviderName
+        $id = [int]$e.Id
+        $t = $e.TimeCreated
+        $src = $prov + ' ' + $id
+        if ($prov -eq 'Microsoft-Windows-Kernel-Power') {
+            if ($id -eq 42) { Write-PowerEvent 'SLEEP' 'PC went to sleep' $t $src ([string]$id) }
+            elseif ($id -eq 107) { Write-PowerEvent 'WAKE' 'PC woke up from sleep' $t $src ([string]$id) }
+            elseif ($id -eq 105) { Write-PowerEvent 'POWER_STATUS' 'Power source changed (plugged in or switched to battery)' $t $src ([string]$id) }
+        } elseif ($prov -eq 'Microsoft-Windows-Power-Troubleshooter' -and $id -eq 1) {
+            Write-PowerEvent 'WAKE' 'PC woke up from sleep' $t $src ([string]$id)
+        } elseif ($prov -eq 'Microsoft-Windows-Kernel-General') {
+            if ($id -eq 12) { Write-PowerEvent 'BOOT' 'Windows started up (boot)' $t $src ([string]$id) }
+            elseif ($id -eq 13) { Write-PowerEvent 'SHUTDOWN' 'Windows is shutting down' $t $src ([string]$id) }
+        } elseif ($prov -eq 'Microsoft-Windows-Winlogon') {
+            if ($id -eq 7001) { Write-PowerEvent 'LOGON' 'User signed in or unlocked Windows' $t $src ([string]$id) }
+            elseif ($id -eq 7002) { Write-PowerEvent 'LOGOFF' 'User signed out of Windows' $t $src ([string]$id) }
+        }
+    }
+    $script:PwrCursor = $newest
+    if ($script:PwrSeen.Count -gt 2000) {
+        $cut = $now.AddHours(-1)
+        foreach ($k in @($script:PwrSeen.Keys)) { if ($script:PwrSeen[$k] -lt $cut) { $script:PwrSeen.Remove($k) } }
+    }
+}
+
+function Stop-PowerWatch {
+    foreach ($sub in @($script:PwrSubs)) {
+        if ($sub) { Unregister-Event -SubscriptionId $sub.SubscriptionId -ErrorAction SilentlyContinue }
+    }
+    $script:PwrSubs = @()
+    foreach ($id in $script:PwrEventIds) {
+        Unregister-Event -SourceIdentifier $id -ErrorAction SilentlyContinue
+        Get-Event -SourceIdentifier $id -ErrorAction SilentlyContinue | Remove-Event -ErrorAction SilentlyContinue
     }
 }
 
@@ -1895,6 +2231,19 @@ function Write-StatusFile {
             started_at        = (Format-IsoTime $script:StartedAt)
             updated_at        = (Format-IsoTime)
             watched_path      = $script:Path
+            file_watcher      = [ordered]@{
+                paused          = [bool]$script:FileWatchPaused
+                folders         = @($script:WatchFolders)
+                active_folders  = @($script:FileWatchActive)
+                missing_folders = @($script:FileWatchMissing)
+                watcher_count   = @($script:Watchers).Count
+                rebuilds        = $script:FileWatchRebuilds
+            }
+            power_watch       = [ordered]@{
+                system_events_subscribed = [bool]$script:PwrSystemEvents
+                poll_interval_sec        = $script:PwrIntervalSec
+                events_logged            = $script:PwrCount
+            }
             latest_alert_file = $script:LatestFile
             alerts_log_file   = $script:JsonlFile
             alert_count       = $script:Alerts.Count
@@ -2198,6 +2547,23 @@ function Get-PlainEnglishExplanation {
             }
             return 'Windows recorded an event (' + $act + '): ' + $d
         }
+        'PWR' {
+            # v6.8: the detail already starts with a plain-English sentence.
+            $pd = ($d -replace '\s+\[[^\]]*\]$', '').Trim()
+            if ($pd) { return $pd }
+            switch ($act) {
+                'SLEEP'        { return 'PC went to sleep' }
+                'WAKE'         { return 'PC woke up from sleep' }
+                'LOGON'        { return 'User signed in to Windows' }
+                'LOGOFF'       { return 'User signed out of Windows' }
+                'LOCK'         { return 'Windows was locked' }
+                'UNLOCK'       { return 'User signed in or unlocked Windows' }
+                'POWER_STATUS' { return 'Power status changed' }
+                'BOOT'         { return 'Windows started up (boot)' }
+                'SHUTDOWN'     { return 'Windows is shutting down' }
+            }
+            return 'A power, sleep or sign-in event happened (' + $act + ').'
+        }
         'SYS' {
             # v6.1: resource threshold alerts already carry a plain-English sentence.
             if ($d) { return $d }
@@ -2233,6 +2599,7 @@ function Get-EventSeverity {
     if ($Tag -eq 'FILE' -and $Action -eq 'DELETED') { return 'notice' }
     if ($Tag -eq 'NET' -and $Action -eq 'LISTEN') { return 'notice' }
     if ($Tag -eq 'DEV' -and $Action -eq 'DISCONNECTED') { return 'notice' }
+    if ($Tag -eq 'PWR' -and ($Action -eq 'SLEEP' -or $Action -eq 'SHUTDOWN')) { return 'notice' }
     return 'info'
 }
 
@@ -2539,7 +2906,8 @@ function Write-DailyLog {
             }
             foreach ($sk in @('process_name', 'local_addr', 'remote_addr', 'local_endpoint', 'remote_endpoint', 'connection_state',
                               'device_name', 'device_class', 'device_kind', 'instance_id', 'device_status', 'previous_status',
-                              'service_name', 'display_name', 'previous_state', 'new_state')) {
+                              'service_name', 'display_name', 'previous_state', 'new_state',
+                              'path', 'old_path', 'folder', 'power_source', 'power_action', 'event_id')) {
                 if ($Extra.Contains($sk) -and $null -ne $Extra[$sk] -and [string]$Extra[$sk] -ne '') { $rec[$sk] = [string]$Extra[$sk] }
             }
         }
@@ -3113,11 +3481,15 @@ if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Container)) {
 }
 
 try {
+    # v6.8: watch the folders listed in state\watched-folders.json (defaults:
+    # AI-Apps and Desktop). The state folder is resolved the same way as later.
     try {
-        Start-FileWatcher
+        Initialize-WatchFolders
+        [void](Read-WatchFolders -Force)
+        Start-FileWatchers
     } catch {
-        Write-Host "Could not start the file watcher on '$Path': $($_.Exception.Message)" -ForegroundColor Red
-        exit 1
+        Write-Host "Could not start the file watchers: $($_.Exception.Message)" -ForegroundColor Red
+        Add-RecentError 'FILE' ('Could not start the file watchers: ' + $_.Exception.Message)
     }
 
     if ($LogFile) {
@@ -3140,6 +3512,7 @@ try {
     # v3: set up the alert hook folder + status.json (running: true).
     Initialize-AlertHook
     Initialize-WatchRules   # v6.5: Live Watch Rules (state\watch-rules.json)
+    try { Initialize-PowerWatch } catch { Add-RecentError 'PWR' ('Power watch setup failed: ' + $_.Exception.Message) }   # v6.8
     # v6: now that the state folder exists, save the Disk-Space Guard settings.
     Save-DiskGuardSettings
     # Folders whose file changes we never report (our own output).
@@ -3227,6 +3600,8 @@ try {
             Read-Hotkeys
         }
         Read-FileEvents
+        # v6.8: power / sleep / wake / logon events (SystemEvents queue + 10 s System log poll).
+        try { Read-PowerEvents } catch { Add-RecentError 'PWR' ('Power event check failed: ' + $_.Exception.Message) }
 
         if (($clock.ElapsedMilliseconds - $lastPoll) -ge $PollMs) {
             $lastPoll = $clock.ElapsedMilliseconds
@@ -3335,6 +3710,8 @@ try {
 
         # v6.5: reload Live Watch Rules only when watch-rules.json changed (checked every ~2 s).
         Update-WatchRules
+        # v6.8: rebuild the file watchers only when watched-folders.json changed (checked every ~2 s).
+        Update-FileWatchers
         # v6.5: keep the 250 MB Disk-Space Guard working while the logger runs (every ~60 s).
         Update-DiskGuardLive
 
@@ -3347,19 +3724,11 @@ try {
 }
 finally {
     # Always runs: on Q, on Ctrl+C, or on an unexpected error.
-    if ($script:Watcher) {
-        try { $script:Watcher.EnableRaisingEvents = $false } catch { }
-    }
+    # v6.8: dispose every per-folder file watcher and the power subscriptions.
+    try { Stop-FileWatchers } catch { }
+    try { Stop-PowerWatch } catch { }
     foreach ($sub in $script:Subscribers) {
         if ($sub) { Unregister-Event -SubscriptionId $sub.SubscriptionId -ErrorAction SilentlyContinue }
-    }
-    foreach ($id in $script:FileEventIds) {
-        Unregister-Event -SourceIdentifier $id -ErrorAction SilentlyContinue
-        Get-Event -SourceIdentifier $id -ErrorAction SilentlyContinue | Remove-Event -ErrorAction SilentlyContinue
-    }
-    if ($script:Watcher) {
-        try { $script:Watcher.Dispose() } catch { }
-        $script:Watcher = $null
     }
     # v3: optional export of critical alerts, then mark SysWatch stopped.
     if ($ExportOnExit -and $script:Alerts.Count -gt 0) {

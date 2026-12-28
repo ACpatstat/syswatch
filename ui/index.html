@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v6.7 - Live Log Dashboard</title>
+<title>SysWatch v6.8 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -203,7 +203,7 @@
   button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
   button.mbadge.na { color: var(--muted); }
   button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
-  /* ---- v6.7: prominent quick-filter pills + live feed search ---- */
+  /* ---- v6.8: prominent quick-filter pills + live feed search ---- */
   .quickfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .quickfilters .qlabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
   .quickpill { border-radius: 999px; padding: 9px 20px; font-weight: bold; font-size: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
@@ -213,7 +213,7 @@
   .quickpill[data-quick="ALERTS"] { color: var(--crit); }
   .quickpill[data-quick="DEV"] { color: var(--dev); }
   .quickpill[data-quick="SVC"] { color: var(--svc); }
-  /* ---- v6.7: Devices stream + Record Session ---- */
+  /* ---- v6.8: Devices stream + Record Session ---- */
   .cat[data-cat="DEV"] { color: var(--dev); }
   .b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
   .badge.b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
@@ -230,7 +230,7 @@
   .quickpill.active { background: #14302a; color: #ffffff; outline: 3px solid var(--accent); border-color: var(--accent); }
   #quickSearch { flex: 1 1 260px; min-width: 180px; font-size: 15px; padding: 9px 12px; }
   button.quickclear { padding: 8px 14px; font-weight: bold; }
-  /* ---- v6.7: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
+  /* ---- v6.8: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
   .ssdbadge {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
     font-size: 12px; background: #0e2618; color: #c9f5dc; border: 1px solid #1f7a55; white-space: nowrap;
@@ -239,7 +239,7 @@
   .ssdbadge .ssdmode { color: var(--accent); font-weight: bold; }
   .ssdbadge.warn { background: #2a2408; border-color: #6b5a12; }
   .ssdbadge.high { background: #2e1012; border-color: #7a2a2e; }
-  /* ---- v6.7: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
+  /* ---- v6.8: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
   .recent5 { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; }
   .recent5 .rlabel { font-weight: bold; color: var(--accent); font-size: 14px; white-space: nowrap; }
   .recent5 .ritem { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
@@ -297,7 +297,7 @@
   details.iraw pre { white-space: pre-wrap; word-break: break-all; color: #c3d1dd; font-size: 12px; margin: 8px 0 2px; }
   .inspector-nav { color: var(--muted); font-size: 12px; margin-top: 12px; }
 
-  /* ---- v6.7: Live Watch Rules + Pause Feed / Jump to Latest ---- */
+  /* ---- v6.8: Live Watch Rules + Pause Feed / Jump to Latest ---- */
   .liverules { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
   .liverules h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
   .lrtemplates { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
@@ -325,7 +325,7 @@
   .rtag.hit { background: #4a3608; color: #ffe9b0; border-color: #a8841c; }
   .rreason { color: #ffd27a; font-size: 12px; margin-top: 2px; }
 
-  /* ---- v6.7: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
+  /* ---- v6.8: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
   .v66grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; margin: 0 0 14px; }
   .v66card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .v66head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
@@ -358,12 +358,38 @@
   .tl10-leg { display: inline-flex; align-items: center; gap: 5px; background: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; color: #c3d1dd; font-size: 12px; cursor: pointer; }
   .tl10-leg:hover { border-color: var(--accent); color: #ffffff; }
   .tl10-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+  /* ---- v6.8: Watched Folders, Power events, Daily Log Digest ---- */
+  .quickpill[data-quick="PWR"] { color: #fbbf24; }
+  .cat[data-cat="PWR"] { color: #fbbf24; }
+  .b-PWR, .badge.b-PWR { color: #fbbf24; border-color: #78590f; background: #2a2108; }
+  .tl10-seg.pwr { background: #fbbf24; }
+  .wfbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0; }
+  .wfpause { font-size: 15px; font-weight: bold; padding: 9px 18px; border-radius: 8px; border: 1px solid #1f7a55; background: #0f3b2a; color: #4ade80; cursor: pointer; }
+  .wfpause.paused { border-color: #7a5a1f; background: #3b2c0f; color: #fbbf24; }
+  .wfstate { color: var(--muted); font-size: 13px; }
+  .wflist { list-style: none; padding: 0; margin: 8px 0; }
+  .wflist li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 6px; background: var(--panel2); }
+  .wflist code { color: #e6eef5; }
+  .wflist .missing { color: #ff7b7b; font-size: 12px; }
+  .wflist button { margin-left: auto; }
+  .wfform { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .wfform label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .wfform input { min-width: 340px; padding: 6px 8px; }
+  .ddoverview { font-size: 15px; line-height: 1.55; color: #e6eef5; background: var(--panel2); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 14px; }
+  .ddgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 10px; }
+  .ddgrid h3 { margin: 0 0 6px; font-size: 14px; color: var(--accent); }
+  .ddlist { margin: 0; padding-left: 22px; font-size: 13px; color: #c3d1dd; line-height: 1.5; }
+  ul.ddlist { padding-left: 16px; }
+  .ddcats { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ddcat { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; background: var(--panel2); }
+  .ddstorage { margin-top: 10px; color: var(--muted); font-size: 13px; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v6.7 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v6.8 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -424,6 +450,7 @@
         <button type="button" class="tl10-leg" data-tlcat="FILE"><span class="tl10-dot" style="background:var(--file)"></span>File (<span id="tl10TotFile">0</span>)</button>
         <button type="button" class="tl10-leg" data-tlcat="DEV"><span class="tl10-dot" style="background:var(--dev)"></span>Devices (<span id="tl10TotDev">0</span>)</button>
         <button type="button" class="tl10-leg" data-tlcat="SVC"><span class="tl10-dot" style="background:var(--svc)"></span>Services (<span id="tl10TotSvc">0</span>)</button>
+        <button type="button" class="tl10-leg" data-tlcat="PWR"><span class="tl10-dot" style="background:#fbbf24"></span>Power (<span id="tl10TotPwr">0</span>)</button>
         <button type="button" class="tl10-leg" data-tlcat="ALERTS"><span class="tl10-dot" style="background:var(--crit)"></span>Alerts (<span id="tl10TotAlerts">0</span>)</button>
       </div>
     </div>
@@ -535,6 +562,40 @@
     </div>
   </details>
 
+
+  <details class="watch v68panel" id="watchedFoldersPanel" open>
+    <summary>Watched Folders &amp; File Watcher <span id="wfSummary" style="color:var(--muted);font-weight:normal"></span></summary>
+    <div class="note">Choose which folders SysWatch watches for file changes. By default it watches <code>C:\Users\donta\AI-Apps</code> and <code>C:\Users\donta\Desktop</code>. SysWatch only records <b>what happened</b> (a file was created, modified, renamed or deleted, and where) &mdash; it never reads, changes or moves your files. Use <b>Pause File Watcher</b> to stop logging file changes for a while; everything else keeps logging. The list is saved on this computer in <code>state\watched-folders.json</code>.</div>
+    <div class="wfbar">
+      <button type="button" class="wfpause" id="wfPauseBtn" title="Pause or resume logging of file changes in the watched folders">Pause File Watcher</button>
+      <span class="wfstate" id="wfState">Checking...</span>
+    </div>
+    <ul class="wflist" id="wfList"><li class="meta">Loading watched folders...</li></ul>
+    <div class="wfform">
+      <label>Add a folder <input type="text" id="wfPath" maxlength="300" placeholder="e.g. C:\Users\donta\Documents" autocomplete="off"></label>
+      <button type="button" id="wfAddBtn">Add Folder</button>
+      <button type="button" id="wfResetBtn" title="Go back to watching AI-Apps and Desktop, with the file watcher running">Reset to Defaults</button>
+      <span class="lrmsg" id="wfMsg"></span>
+    </div>
+  </details>
+
+  <details class="watch v68panel" id="dailyDigestPanel" open>
+    <summary>Daily Log Digest (Last 24 Hours) <span id="ddSummary" style="color:var(--muted);font-weight:normal"></span></summary>
+    <div class="note">A plain-English summary of everything SysWatch logged in the last 24 hours. It refreshes automatically about every 15 minutes and is saved on this computer in <code>state\daily-digest.json</code> and <code>state\daily-digest.txt</code>.</div>
+    <div class="wfbar">
+      <button type="button" id="ddRefreshBtn" title="Rebuild the Daily Log Digest right now">Refresh Digest</button>
+      <span class="wfstate" id="ddMeta"></span>
+    </div>
+    <p class="ddoverview" id="ddOverview">Loading the Daily Log Digest...</p>
+    <div class="ddgrid">
+      <div><h3>Category breakdown</h3><div id="ddCats" class="ddcats"></div></div>
+      <div><h3>Top 5 programs started</h3><ol id="ddTopProc" class="ddlist"></ol></div>
+      <div><h3>Top 5 network apps</h3><ol id="ddTopNet" class="ddlist"></ol></div>
+      <div><h3>Recent alerts</h3><ul id="ddAlerts" class="ddlist"></ul></div>
+    </div>
+    <div class="ddstorage" id="ddStorage"></div>
+  </details>
+
   <section class="quickfilters" id="quickFilters" aria-label="Quick filters for the live feed">
     <span class="qlabel">Quick filters</span>
     <button type="button" class="quickpill active" data-quick="ALL" title="Show every event">All</button>
@@ -543,6 +604,7 @@
     <button type="button" class="quickpill" data-quick="FILE" title="Show only file changes">File</button>
     <button type="button" class="quickpill" data-quick="DEV" title="Show only USB and device plug / unplug events">Devices</button>
     <button type="button" class="quickpill" data-quick="SVC" title="Show only Windows service starts, stops and status changes">Services</button>
+    <button type="button" class="quickpill" data-quick="PWR" title="Show only power, sleep, wake, sign-in and lock events">Power</button>
     <button type="button" class="quickpill" data-quick="ALERTS" title="Show only critical alerts">Alerts</button>
     <input id="quickSearch" type="search" placeholder="Search the live feed (app, file, keyword)..." autocomplete="off" aria-label="Search the live feed">
     <button type="button" class="quickclear" id="quickClear" title="Clear the search box">Clear</button>
@@ -566,6 +628,7 @@
     <button class="cat" data-cat="REG">REG</button>
     <button class="cat" data-cat="EVT">EVT</button>
     <button class="cat" data-cat="DEV" title="USB and device plug / unplug events">DEV</button>
+    <button class="cat" data-cat="PWR" title="Power, sleep, wake, sign-in and lock events">PWR</button>
     <button class="cat" data-cat="SYS" title="SysWatch resource alerts: CPU, RAM, GPU or disk spikes">SYS</button>
     <button class="cat needs" data-cat="NEEDS" title="Show only items that may need a look: critical alerts, warnings, CPU/RAM/GPU/disk spikes, Windows errors, repeated errors and Watchlist matches">NEEDS ATTENTION <span class="badgecount" id="needsCount">0</span></button>
     <button class="cat" data-cat="ALERTS">ALERTS ONLY</button>
@@ -632,7 +695,7 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v6.7 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v6.8 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
 <div id="inspectorBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
 <aside id="eventInspector" class="inspector" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle" aria-hidden="true">
@@ -887,7 +950,7 @@
     if (!data._keep) lastData = data;
     var events = data._keep ? (data.events || []) : viewEvents(data);
     if (!Array.isArray(events)) events = [events];
-    // v6.7: while the feed is paused, keep the visible rows (and inspector rows) frozen.
+    // v6.8: while the feed is paused, keep the visible rows (and inspector rows) frozen.
     var fkey = state.category + '|' + state.q + '|' + state.date;
     var skipFeed = feedPaused && !feedForceRender && fkey === feedFrozenFilter && currentEvents.length > 0;
     if (skipFeed) {
@@ -1115,7 +1178,7 @@
     var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
     if (state.debug && wasPaused) { state.paused = false; loadDebug(); state.paused = true; }
   });
-  // v6.7: clicking a row opens the Event Inspector (see below).
+  // v6.8: clicking a row opens the Event Inspector (see below).
 
   $('pauseBtn').addEventListener('click', function () {
     state.paused = !state.paused;
@@ -1126,7 +1189,7 @@
   });
 
 
-  // ---------- v6.7: quick-filter pills + live feed search ----------
+  // ---------- v6.8: quick-filter pills + live feed search ----------
   function syncQuickFilters() {
     Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-quick') === state.category);
@@ -1463,7 +1526,7 @@
   });
 
 
-  // ---------- v6.7: Plain-English Event Inspector ----------
+  // ---------- v6.8: Plain-English Event Inspector ----------
   var inspectorKey = '';        // event key of the row shown in the drawer
   var inspectorEvent = null;    // the event object shown in the drawer
   var inspectorReturnFocus = null;
@@ -1542,6 +1605,7 @@
     if (cat === 'REG' || cat === 'EVT') return 'Alert';
     if (cat === 'SVC') return 'Service';
     if (cat === 'DEV') return 'Device';
+    if (cat === 'PWR') return 'Power / sign-in';
     if (cat === 'SYS') return 'Alert';
     return cat || 'Event';
   }
@@ -1598,6 +1662,10 @@
         (act === 'DISCONNECTED' ? 'The device was unplugged, turned off, or stopped responding.' : (act === 'STATUS' ? 'The device stayed plugged in but its status changed.' : 'The device was plugged in or turned on.')) +
         ' Device type: ' + dk + '.' + (e.device_class || p.devClass ? ' Windows device class: ' + (e.device_class || p.devClass) + '.' : '');
       watch = 'Worth a look if a device you are using (monitor, headset, drive, controller) keeps disconnecting.';
+    } else if (cat === 'PWR') {
+      if (!summary) summary = String(e.plain_english || e.detail || 'A power, sleep or sign-in event happened.');
+      context = 'This is a power, sleep, wake or Windows sign-in event (' + act + '). It tells you when the PC slept, woke up, changed power source, started, shut down, or when someone signed in, signed out, locked or unlocked Windows.';
+      watch = 'Worth a look if the PC slept, woke or was signed in at a time you did not expect.';
     } else if (cat === 'SVC') {
       if (!summary) summary = 'A Windows service changed: ' + String(e.detail || '');
       context = 'Services are background programs that Windows runs without a window, like printing, updates or audio.' + (p.change ? ' Change: ' + p.change + '.' : '');
@@ -1636,6 +1704,16 @@
       else if (p.process) rows.push(['Owning process', p.process + (p.pid ? ' (PID ' + p.pid + ')' : '')]);
       if (e.local_endpoint) rows.push(['Local endpoint', String(e.local_endpoint)]);
       if (e.remote_endpoint) rows.push(['Remote endpoint', String(e.remote_endpoint)]);
+    }
+    if (cat === 'PWR') {
+      rows.push(['Power event', act]);
+      if (e.power_source) rows.push(['Windows source', String(e.power_source)]);
+      if (e.event_id) rows.push(['Windows event ID', String(e.event_id)]);
+    }
+    if (cat === 'FILE') {
+      if (e.folder) rows.push(['Watched folder', String(e.folder)]);
+      if (e.old_path && !p.path2) rows.push(['Old file path', String(e.old_path)]);
+      if (e.path && !p.path) rows.push(['File path', String(e.path)]);
     }
     if (cat === 'SVC') {
       if (e.display_name || p.service) rows.push(['Display name', String(e.display_name || p.service || '')]);
@@ -1743,7 +1821,7 @@
     } else { fallback(); }
   });
 
-  // ---------- v6.7: Export Filtered (active quick filter + search) ----------
+  // ---------- v6.8: Export Filtered (active quick filter + search) ----------
   function filteredLabel() {
     var names = { ALL: 'All', PROC: 'Process', NET: 'Network', FILE: 'File', ALERTS: 'Alerts' };
     var c = state.category || 'ALL';
@@ -1797,7 +1875,7 @@
   $('exportFilteredCsv').addEventListener('click', function () { exportFiltered('csv'); });
   $('exportFilteredJsonl').addEventListener('click', function () { exportFiltered('jsonl'); });
 
-  // ---------- v6.7: Storage & SSD Mode header badge ----------
+  // ---------- v6.8: Storage & SSD Mode header badge ----------
   function renderSsdBadge(s) {
     var el = $('ssdBadge');
     if (!el || !s) return;
@@ -1821,7 +1899,7 @@
       (ssd.status_interval_sec ? '; status.json is updated about every ' + ssd.status_interval_sec + ' seconds' : '') + '.';
   }
 
-  // ---------- v6.7: Last 5 Minutes live activity summary ----------
+  // ---------- v6.8: Last 5 Minutes live activity summary ----------
   function renderRecent5(s) {
     var r = s && s.recent_5min;
     if (!r) return;
@@ -1834,7 +1912,7 @@
     if (t) t.textContent = r.sentence || '';
   }
 
-  // ---------- v6.7: Storage & SSD Mode clickable popover ----------
+  // ---------- v6.8: Storage & SSD Mode clickable popover ----------
   var lastStatusForPop = null;
   function ctTime(ts) {
     if (!ts) return 'none yet';
@@ -1886,7 +1964,7 @@
   }
 
 
-  // ---------- v6.7: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
+  // ---------- v6.8: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
   var liveRules = [];
   var lrLoadedAt = 0;
   var lrTypeNames = { process: 'App / Process starts', folder: 'Watched folder changes', host: 'Outbound host connects' };
@@ -2013,7 +2091,7 @@
   lrHelp();
   loadLiveRules(true);
 
-  // ---------- v6.7: Pause Feed / Resume + Jump to Latest ----------
+  // ---------- v6.8: Pause Feed / Resume + Jump to Latest ----------
   var feedPaused = false;
   var feedForceRender = false;
   var feedShownKeys = {};
@@ -2067,7 +2145,7 @@
     }
   }, { passive: true });
 
-  // ---- v6.7: Top Resource Hogs + Last 10 Minutes Live Timeline ----
+  // ---- v6.8: Top Resource Hogs + Last 10 Minutes Live Timeline ----
   var lastTopHogsAt = 0;
   var lastTimelineAt = 0;
   function filterByProcessName(procName) {
@@ -2120,6 +2198,7 @@
     $('tl10TotAlerts').textContent = String(tot.alerts || 0);
     if ($('tl10TotDev')) $('tl10TotDev').textContent = String(tot.dev || 0);
     if ($('tl10TotSvc')) $('tl10TotSvc').textContent = String(tot.svc || 0);
+    if ($('tl10TotPwr')) $('tl10TotPwr').textContent = String(tot.pwr || 0);
     var buckets = d.buckets || [];
     var maxTot = 1;
     buckets.forEach(function (b) { if (Number(b.total || 0) > maxTot) maxTot = Number(b.total || 0); });
@@ -2133,7 +2212,8 @@
       var hFile = sumParts > 0 ? Math.round((Number(b.file || 0) / denom) * h) : 0;
       var hDev = sumParts > 0 ? Math.round((Number(b.dev || 0) / denom) * h) : 0;
       var hSvc = sumParts > 0 ? Math.round((Number(b.svc || 0) / denom) * h) : 0;
-      var hAlert = sumParts > 0 ? Math.max(Number(b.alerts || 0) > 0 ? 3 : 0, h - hProc - hNet - hFile - hDev - hSvc) : 0;
+      var hPwr = sumParts > 0 ? Math.round((Number(b.pwr || 0) / denom) * h) : 0;
+      var hAlert = sumParts > 0 ? Math.max(Number(b.alerts || 0) > 0 ? 3 : 0, h - hProc - hNet - hFile - hDev - hSvc - hPwr) : 0;
       var tip = String(b.label || '') + ': ' + total + ' total (' + (b.proc || 0) + ' process, ' + (b.net || 0) + ' network, ' + (b.file || 0) + ' file, ' + (b.dev || 0) + ' device, ' + (b.svc || 0) + ' service, ' + (b.alerts || 0) + ' alerts)';
       return '<div class="tl10-col" title="' + esc(tip) + '">' +
         '<div class="tl10-cnt">' + total + '</div>' +
@@ -2143,6 +2223,7 @@
           (hFile > 0 ? '<div class="tl10-seg file" style="height:' + hFile + 'px"></div>' : '') +
           (hDev > 0 ? '<div class="tl10-seg dev" style="height:' + hDev + 'px"></div>' : '') +
           (hSvc > 0 ? '<div class="tl10-seg svc" style="height:' + hSvc + 'px"></div>' : '') +
+          (hPwr > 0 ? '<div class="tl10-seg pwr" style="height:' + hPwr + 'px"></div>' : '') +
           (hAlert > 0 ? '<div class="tl10-seg alert" style="height:' + hAlert + 'px"></div>' : '') +
         '</div>' +
         '<div class="tl10-lbl">' + esc(b.label || '') + '</div></div>';
@@ -2173,7 +2254,7 @@
   });
 
 
-  // ---------- v6.7: Record Session debug bundle ----------
+  // ---------- v6.8: Record Session debug bundle ----------
   var recStart = null;       // ISO start time while recording
   var recLast = null;        // { start, end } of the last finished session
   var recTimer = null;
@@ -2296,6 +2377,102 @@
     $('recordZip').addEventListener('click', function (ev) { ev.preventDefault(); if (recLast) recDownload(recLast.start, recLast.end, 'zip').catch(function () { toast('Could not download the session ZIP.', true); }); });
     $('recordJsonl').addEventListener('click', function (ev) { ev.preventDefault(); if (recLast) recDownload(recLast.start, recLast.end, 'jsonl').catch(function () { toast('Could not download the session JSONL.', true); }); });
     $('recordCsv').addEventListener('click', function (ev) { ev.preventDefault(); if (recLast) recDownload(recLast.start, recLast.end, 'csv').catch(function () { toast('Could not download the session CSV.', true); }); });
+  }
+
+
+  // ---------- v6.8: Watched Folders & File Watcher ----------
+  var wfPaused = false;
+  function wfRender(d) {
+    if (!d) return;
+    wfPaused = !!d.paused;
+    var folders = d.folders || [];
+    var info = d.folder_info || [];
+    var list = $('wfList');
+    if (!folders.length) {
+      list.innerHTML = '<li class="meta">No folders are being watched. Add a folder below.</li>';
+    } else {
+      list.innerHTML = folders.map(function (f, i) {
+        var ex = info[i] ? info[i].exists !== false : true;
+        return '<li><code>' + esc(f) + '</code>' + (ex ? '' : ' <span class="missing">(folder not found right now)</span>') +
+          '<button type="button" class="wfremove" data-path="' + esc(f) + '" title="Stop watching this folder">Remove</button></li>';
+      }).join('');
+    }
+    var btn = $('wfPauseBtn');
+    btn.textContent = wfPaused ? 'Resume File Watcher' : 'Pause File Watcher';
+    btn.classList.toggle('paused', wfPaused);
+    var active = d.logger_file_watcher && d.logger_file_watcher.active_folders ? d.logger_file_watcher.active_folders.length : null;
+    $('wfState').textContent = (wfPaused ? 'File watcher: PAUSED' : 'File watcher: RUNNING') + ' - ' + folders.length + ' folder(s)' +
+      (active !== null && !wfPaused ? ' (' + active + ' active in the logger)' : '');
+    $('wfSummary').textContent = wfPaused ? '(paused)' : '(' + folders.length + ' folder(s))';
+  }
+  function wfLoad() {
+    fetch('/api/watched-folders', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(wfRender).catch(function () { });
+  }
+  function wfPost(body) {
+    $('wfMsg').textContent = 'Saving...';
+    return fetch('/api/watched-folders', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'X-SysWatch-Control': '1' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (res) {
+      if (!res.ok || !res.j.ok) { $('wfMsg').textContent = (res.j && res.j.error) || 'Could not save.'; return; }
+      wfRender(res.j);
+      $('wfMsg').textContent = res.j.message || 'Saved.';
+    }).catch(function () { $('wfMsg').textContent = 'Could not reach the dashboard server.'; });
+  }
+  if ($('wfPauseBtn')) {
+    $('wfPauseBtn').addEventListener('click', function () { wfPost({ op: wfPaused ? 'resume' : 'pause' }); });
+    $('wfAddBtn').addEventListener('click', function () {
+      var p = ($('wfPath').value || '').trim();
+      if (!p) { $('wfMsg').textContent = 'Please type a folder path first.'; return; }
+      wfPost({ op: 'add', path: p }).then(function () { });
+    });
+    $('wfPath').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); $('wfAddBtn').click(); } });
+    $('wfResetBtn').addEventListener('click', function () { wfPost({ op: 'reset' }); });
+    $('wfList').addEventListener('click', function (ev) {
+      var b = ev.target;
+      if (b && b.classList && b.classList.contains('wfremove')) wfPost({ op: 'remove', path: b.getAttribute('data-path') });
+    });
+    wfLoad();
+    setInterval(wfLoad, 10000);
+  }
+
+  // ---------- v6.8: Daily Log Digest (Last 24 Hours) ----------
+  function ddTop(list) {
+    if (!list || !list.length) return '<li class="meta">none</li>';
+    return list.map(function (x) { return '<li>' + esc(x.name) + ' <span class="meta">(' + esc(String(x.count)) + ')</span></li>'; }).join('');
+  }
+  function ddRender(resp) {
+    var d = resp && resp.digest ? resp.digest : null;
+    if (!d) { $('ddOverview').textContent = 'The Daily Log Digest is not available yet.'; return; }
+    $('ddOverview').textContent = d.overview || '';
+    var cats = d.categories || {};
+    var names = { PROC: 'Programs', NET: 'Network', FILE: 'Files', DEV: 'Devices', SVC: 'Services', PWR: 'Power / sign-in', EVT: 'Windows events', REG: 'Startup', SYS: 'Resource alerts' };
+    $('ddCats').innerHTML = Object.keys(cats).map(function (k) {
+      return '<span class="ddcat"><b>' + esc(k) + '</b> ' + esc(names[k] || '') + ': ' + esc(String(cats[k])) + '</span>';
+    }).join('');
+    $('ddTopProc').innerHTML = ddTop(d.top_processes);
+    $('ddTopNet').innerHTML = ddTop(d.top_network_apps);
+    var al = d.recent_alerts || [];
+    $('ddAlerts').innerHTML = al.length ? al.map(function (a) {
+      return '<li>' + esc(fmtLocalCst(a.timestamp)) + ' - ' + esc(a.plain_english || a.detail || '') + '</li>';
+    }).join('') : '<li class="meta">No alerts in the last 24 hours.</li>';
+    var st = d.storage || {};
+    $('ddStorage').textContent = st.max_mb !== undefined ? ('Storage: logs use ' + st.used_mb + ' MB of the ' + st.max_mb + ' MB cap (' + st.pct_used + '%, ' + st.file_count + ' files). Automatic safe rotation: ' + (st.rotation_status || st.status || '') + '.') : '';
+    $('ddMeta').textContent = 'Generated ' + fmtLocalCst(d.generated_at) + (resp.cached ? ' (saved copy)' : ' (fresh)') + ' - ' + (d.total_events || 0) + ' events';
+    $('ddSummary').textContent = '(' + (d.total_events || 0) + ' events)';
+  }
+  function ddLoad() {
+    fetch('/api/daily-digest', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(ddRender).catch(function () { });
+  }
+  if ($('ddRefreshBtn')) {
+    $('ddRefreshBtn').addEventListener('click', function () {
+      $('ddMeta').textContent = 'Refreshing...';
+      fetch('/api/daily-digest', { method: 'POST', cache: 'no-store', headers: { 'X-SysWatch-Control': '1' } })
+        .then(function (r) { return r.json(); }).then(ddRender).catch(function () { $('ddMeta').textContent = 'Could not refresh the digest.'; });
+    });
+    ddLoad();
+    setInterval(ddLoad, 60000);
   }
 
   applyDebugUi();

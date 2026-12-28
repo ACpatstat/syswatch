@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v6.7 live web dashboard server (localhost only).
+    SysWatch v6.8 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -61,7 +61,7 @@ param(
     [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v6.7'
+$script:Version = 'v6.8'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -176,6 +176,7 @@ function Get-FilteredDay {
     $counts = [ordered]@{ ALL = 0; FILE = 0; PROC = 0; NET = 0; SVC = 0; REG = 0; EVT = 0; SYS = 0; DEV = 0; ALERTS = 0 }
     if ($category -eq 'DEVICE' -or $category -eq 'DEVICES') { $category = 'DEV' }
     if ($category -eq 'SERVICE' -or $category -eq 'SERVICES') { $category = 'SVC' }
+    if ($category -eq 'POWER' -or $category -eq 'LOGON') { $category = 'PWR' }
     if ($category -eq 'PROCESS' -or $category -eq 'PROCESSES') { $category = 'PROC' }
     if ($category -eq 'NETWORK') { $category = 'NET' }
     if ($category -eq 'FILES') { $category = 'FILE' }
@@ -373,6 +374,7 @@ public class SysWatchEngine66 {
         if (c == "ALERT" || c == "ALERTS" || c == "ALERTS ONLY" || c == "ALERTSONLY" || c == "ALERTS_ONLY") return "ALERTS";
         if (c == "SERVICE" || c == "SERVICES") return "SVC";
         if (c == "DEV" || c == "DEVICE" || c == "DEVICES") return "DEV";
+        if (c == "PWR" || c == "POWER" || c == "LOGON") return "PWR";
         if (c == "EVENTS") return "EVT";
         if (c == "REGISTRY") return "REG";
         if (c == "SYSTEM") return "SYS";
@@ -527,7 +529,7 @@ public class SysWatchEngine66 {
         return r;
     }
 
-    // v6.7: sub-second filtered /api/events query directly in compiled C#.
+    // v6.8: sub-second filtered /api/events query directly in compiled C#.
     public static SysWatchEngine66 QueryEvents(string file, string category, string query, string severity, bool alertsOnly, int limit, int offset, string date, string today, string[] dates, string generatedAt) {
         SysWatchEngine66 r = new SysWatchEngine66();
         string cat = NormalizeCategory(category);
@@ -545,7 +547,7 @@ public class SysWatchEngine66 {
                 }
             }
         }
-        long cAll = 0, cFile = 0, cProc = 0, cNet = 0, cSvc = 0, cReg = 0, cEvt = 0, cSys = 0, cDev = 0, cAlerts = 0, cCrit = 0;
+        long cAll = 0, cFile = 0, cProc = 0, cNet = 0, cSvc = 0, cReg = 0, cEvt = 0, cSys = 0, cDev = 0, cPwr = 0, cAlerts = 0, cCrit = 0;
         List<string> matched = new List<string>();
         if (File.Exists(file)) {
             using (StreamReader sr = OpenShared(file)) {
@@ -566,6 +568,7 @@ public class SysWatchEngine66 {
                     else if (c == "EVT") { cEvt++; cAlerts++; if (sv == "critical" || sv == "error") cCrit++; }
                     else if (c == "SYS") cSys++;
                     else if (c == "DEV") cDev++;
+                    else if (c == "PWR") cPwr++;
                     if (alertsOnly && c != "REG" && c != "EVT") continue;
                     if (cat == "ALERTS") {
                         if (c != "REG" && c != "EVT") continue;
@@ -621,10 +624,11 @@ public class SysWatchEngine66 {
         sb.Append(",\"EVT\":").Append(cEvt);
         sb.Append(",\"SYS\":").Append(cSys);
         sb.Append(",\"DEV\":").Append(cDev);
+        sb.Append(",\"PWR\":").Append(cPwr);
         sb.Append(",\"ALERTS\":").Append(cAlerts);
         sb.Append("},");
         sb.Append("\"critical_count\":").Append(cCrit).Append(',');
-        sb.Append("\"engine\":\"csharp-v6.7\",");
+        sb.Append("\"engine\":\"csharp-v6.8\",");
         sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
         sb.Append("\"events\":[");
         for (int k = 0; k < take; k++) {
@@ -636,7 +640,7 @@ public class SysWatchEngine66 {
         return r;
     }
 
-    // v6.7: Last N minutes (default 10) broken into 1-minute buckets for the live timeline.
+    // v6.8: Last N minutes (default 10) broken into 1-minute buckets for the live timeline.
     public static SysWatchEngine66 Timeline(string file, int minutes, DateTimeOffset now, string generatedAt) {
         SysWatchEngine66 r = new SysWatchEngine66();
         if (minutes < 1) minutes = 10;
@@ -650,6 +654,7 @@ public class SysWatchEngine66 {
         long[] bOther = new long[minutes];
         long[] bDev = new long[minutes];
         long[] bSvc = new long[minutes];
+        long[] bPwr = new long[minutes];
         long[] bTotal = new long[minutes];
         if (File.Exists(file)) {
             byte[] data;
@@ -695,10 +700,11 @@ public class SysWatchEngine66 {
                 else if (c == "FILE") bFile[b]++;
                 else if (c == "DEV") bDev[b]++;
                 else if (c == "SVC") bSvc[b]++;
+                else if (c == "PWR") bPwr[b]++;
                 else if (!isAlert) bOther[b]++;
             }
         }
-        long tProc = 0, tNet = 0, tFile = 0, tAlerts = 0, tOther = 0, tDev = 0, tSvc = 0, tAll = 0;
+        long tProc = 0, tNet = 0, tFile = 0, tAlerts = 0, tOther = 0, tDev = 0, tSvc = 0, tPwr = 0, tAll = 0;
         long peakCount = 0; string peakLabel = "";
         StringBuilder sb = new StringBuilder(2048);
         sb.Append("{\"window_minutes\":").Append(minutes).Append(",\"buckets\":[");
@@ -706,7 +712,7 @@ public class SysWatchEngine66 {
             DateTimeOffset bs = startWin.AddMinutes(b);
             DateTimeOffset be = bs.AddMinutes(1);
             string lbl = bs.ToString("HH:mm", CultureInfo.InvariantCulture);
-            tProc += bProc[b]; tNet += bNet[b]; tFile += bFile[b]; tAlerts += bAlerts[b]; tOther += bOther[b]; tDev += bDev[b]; tSvc += bSvc[b]; tAll += bTotal[b];
+            tProc += bProc[b]; tNet += bNet[b]; tFile += bFile[b]; tAlerts += bAlerts[b]; tOther += bOther[b]; tDev += bDev[b]; tSvc += bSvc[b]; tPwr += bPwr[b]; tAll += bTotal[b];
             if (bTotal[b] > peakCount) { peakCount = bTotal[b]; peakLabel = lbl; }
             if (b > 0) sb.Append(',');
             sb.Append("{\"label\":\"").Append(lbl).Append("\",");
@@ -718,6 +724,7 @@ public class SysWatchEngine66 {
             sb.Append(",\"alerts\":").Append(bAlerts[b]);
             sb.Append(",\"dev\":").Append(bDev[b]);
             sb.Append(",\"svc\":").Append(bSvc[b]);
+            sb.Append(",\"pwr\":").Append(bPwr[b]);
             sb.Append(",\"other\":").Append(bOther[b]);
             sb.Append(",\"total\":").Append(bTotal[b]).Append('}');
         }
@@ -725,20 +732,20 @@ public class SysWatchEngine66 {
         if (tAll == 0) {
             summary = "Quiet in the last " + minutes + " minutes (0 events logged).";
         } else {
-            summary = "Last " + minutes + " minutes: " + tAll + " events (" + tProc + " process, " + tNet + " network, " + tFile + " file, " + tDev + " device, " + tSvc + " service, " + tAlerts + " alerts)" +
+            summary = "Last " + minutes + " minutes: " + tAll + " events (" + tProc + " process, " + tNet + " network, " + tFile + " file, " + tDev + " device, " + tSvc + " service, " + tPwr + " power, " + tAlerts + " alerts)" +
                 (peakLabel.Length > 0 ? ". Busiest minute: " + peakLabel + " (" + peakCount + " events)." : ".");
         }
         sb.Append("],\"totals\":{\"proc\":").Append(tProc).Append(",\"net\":").Append(tNet).Append(",\"file\":").Append(tFile);
-        sb.Append(",\"alerts\":").Append(tAlerts).Append(",\"dev\":").Append(tDev).Append(",\"svc\":").Append(tSvc).Append(",\"other\":").Append(tOther).Append(",\"total\":").Append(tAll).Append("},");
+        sb.Append(",\"alerts\":").Append(tAlerts).Append(",\"dev\":").Append(tDev).Append(",\"svc\":").Append(tSvc).Append(",\"pwr\":").Append(tPwr).Append(",\"other\":").Append(tOther).Append(",\"total\":").Append(tAll).Append("},");
         sb.Append("\"peak_minute\":\"").Append(peakLabel).Append("\",\"peak_count\":").Append(peakCount).Append(',');
         sb.Append("\"summary\":\"").Append(JsonEsc(summary)).Append("\",");
-        sb.Append("\"engine\":\"csharp-v6.7\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
+        sb.Append("\"engine\":\"csharp-v6.8\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
         r.Body = new UTF8Encoding(false).GetBytes(sb.ToString());
         return r;
     }
 
 
-    // ---------------- v6.7: Record Session debug bundle ----------------
+    // ---------------- v6.8: Record Session debug bundle ----------------
     public byte[] ZipBytes = new byte[0];
     public string SessionJsonl = "";
     public string SessionCsv = "";
@@ -1023,6 +1030,269 @@ public class SysWatchEngine66 {
         } catch { }
         return "";
     }
+
+    // ---------------- v6.8: Daily Log Digest (last 24 hours) ----------------
+    public string DigestJson = "";
+    public string DigestText = "";
+    public long DigestEvents = 0;
+    public long DigestMs = 0;
+
+    static void Bump(Dictionary<string, long> m, string k) {
+        if (string.IsNullOrEmpty(k)) k = "(unknown)";
+        long v;
+        m.TryGetValue(k, out v);
+        m[k] = v + 1;
+    }
+
+    static List<KeyValuePair<string, long>> TopN(Dictionary<string, long> m, int n) {
+        List<KeyValuePair<string, long>> l = new List<KeyValuePair<string, long>>(m);
+        l.Sort(delegate(KeyValuePair<string, long> a, KeyValuePair<string, long> b) {
+            int c = b.Value.CompareTo(a.Value);
+            if (c != 0) return c;
+            return string.Compare(a.Key, b.Key, StringComparison.OrdinalIgnoreCase);
+        });
+        if (l.Count > n) l = l.GetRange(0, n);
+        return l;
+    }
+
+    static string TopText(List<KeyValuePair<string, long>> l) {
+        if (l.Count == 0) return "none";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < l.Count; i++) {
+            if (i > 0) sb.Append(", ");
+            sb.Append(l[i].Key).Append(" (").Append(l[i].Value).Append(")");
+        }
+        return sb.ToString();
+    }
+
+    static void AppendTopJson(StringBuilder sb, List<KeyValuePair<string, long>> l) {
+        sb.Append('[');
+        for (int i = 0; i < l.Count; i++) {
+            if (i > 0) sb.Append(',');
+            sb.Append("{\"name\":\"").Append(JsonEsc(l[i].Key)).Append("\",\"count\":").Append(l[i].Value).Append('}');
+        }
+        sb.Append(']');
+    }
+
+    static string NetAppFromDetail(string line, string detail) {
+        string pn = GetField(line, "process_name");
+        if (pn.Length > 0) return pn.Trim();
+        if (string.IsNullOrEmpty(detail)) return "";
+        int k = detail.IndexOf(" (PID ", StringComparison.Ordinal);
+        if (k > 0) return detail.Substring(0, k).Trim();
+        k = detail.IndexOf("  ", StringComparison.Ordinal);
+        return (k > 0 ? detail.Substring(0, k) : detail).Trim();
+    }
+
+    static string HourLabel(DateTime t) {
+        return t.ToString("h tt", CultureInfo.InvariantCulture);
+    }
+
+    // files: daily JSONL files (yesterday + today). storageText: plain-English storage line.
+    public static SysWatchEngine66 DailyDigest(string[] files, DateTimeOffset now, string version, string storageText, string storageJson) {
+        System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+        SysWatchEngine66 r = new SysWatchEngine66();
+        DateTimeOffset from = now.AddHours(-24);
+        Dictionary<string, long> cats = new Dictionary<string, long>();
+        string[] catOrder = new string[] { "PROC", "NET", "FILE", "DEV", "SVC", "PWR", "EVT", "REG", "SYS" };
+        foreach (string c0 in catOrder) cats[c0] = 0;
+        Dictionary<string, long> procStarted = new Dictionary<string, long>();
+        Dictionary<string, long> procAll = new Dictionary<string, long>();
+        Dictionary<string, long> netApps = new Dictionary<string, long>();
+        Dictionary<string, long> fileFolders = new Dictionary<string, long>();
+        long[] hours = new long[24];
+        DateTime[] hourStart = new DateTime[24];
+        long total = 0, pStarted = 0, pStopped = 0, nOpened = 0, nClosed = 0;
+        long fCreated = 0, fModified = 0, fDeleted = 0, fRenamed = 0;
+        long dConn = 0, dDisc = 0, sStarted = 0, sStopped = 0, alerts = 0, pwr = 0;
+        Dictionary<string, long> pwrKinds = new Dictionary<string, long>();
+        List<string> recentAlerts = new List<string>();
+        List<string> recentAlertJson = new List<string>();
+        List<string> pwrList = new List<string>();
+        string oldest = "", newest = "";
+        if (files != null) {
+            foreach (string file in files) {
+                if (string.IsNullOrEmpty(file) || !File.Exists(file)) continue;
+                using (StreamReader sr = OpenShared(file)) {
+                    string line;
+                    string[] f = new string[8];
+                    while ((line = sr.ReadLine()) != null) {
+                        string l = line.Trim();
+                        if (l.Length == 0) continue;
+                        if (!ReadFields(l, f)) continue;
+                        DateTimeOffset ts;
+                        if (!ParseTs(f[0], out ts)) continue;
+                        if (ts < from || ts > now.AddMinutes(5)) continue;
+                        total++;
+                        if (oldest.Length == 0) oldest = f[0];
+                        newest = f[0];
+                        string c = f[1].ToUpperInvariant();
+                        string act = f[2].ToUpperInvariant();
+                        string sv = f[3].ToLowerInvariant();
+                        Bump(cats, c);
+                        DateTime local = ts.LocalDateTime;
+                        int hb = (int)Math.Floor((now.LocalDateTime - local).TotalHours);
+                        hb = 23 - hb;
+                        if (hb < 0) hb = 0;
+                        if (hb > 23) hb = 23;
+                        hours[hb]++;
+                        hourStart[hb] = local;
+                        bool isAlert = (c == "EVT" || c == "REG" || sv == "warning" || sv == "critical" || sv == "error");
+                        if (c == "EVT" || c == "REG") {
+                            alerts++;
+                            recentAlerts.Add(f[0] + "  [" + c + "] " + f[2] + "  " + (f[4].Length > 140 ? f[4].Substring(0, 140) + "..." : f[4]));
+                            recentAlertJson.Add("{\"timestamp\":\"" + JsonEsc(f[0]) + "\",\"category\":\"" + JsonEsc(c) + "\",\"action\":\"" + JsonEsc(f[2]) + "\",\"severity\":\"" + JsonEsc(sv) + "\",\"detail\":\"" + JsonEsc(f[4].Length > 200 ? f[4].Substring(0, 200) + "..." : f[4]) + "\",\"plain_english\":\"" + JsonEsc(f[5].Length > 240 ? f[5].Substring(0, 240) + "..." : f[5]) + "\"}");
+                            if (recentAlerts.Count > 8) { recentAlerts.RemoveAt(0); recentAlertJson.RemoveAt(0); }
+                        }
+                        if (c == "PROC") {
+                            string pn = ProcNameFromDetail(f[4]);
+                            int sp = pn.IndexOf("  ", StringComparison.Ordinal);
+                            if (sp > 0) pn = pn.Substring(0, sp).Trim();
+                            Bump(procAll, pn);
+                            if (act == "STARTED") { pStarted++; Bump(procStarted, pn); }
+                            else if (act == "STOPPED") pStopped++;
+                        } else if (c == "NET") {
+                            if (act == "OPENED" || act == "CONNECT") nOpened++; else if (act == "CLOSED") nClosed++;
+                            Bump(netApps, NetAppFromDetail(l, f[4]));
+                        } else if (c == "FILE") {
+                            if (act == "CREATED") fCreated++; else if (act == "MODIFIED") fModified++; else if (act == "DELETED") fDeleted++; else if (act == "RENAMED") fRenamed++;
+                            string fo = GetField(l, "folder");
+                            if (fo.Length == 0) {
+                                string pth = f[4];
+                                int arrow = pth.IndexOf(" -> ", StringComparison.Ordinal);
+                                if (arrow >= 0) pth = pth.Substring(arrow + 4);
+                                int bs = pth.LastIndexOf('\\');
+                                fo = bs > 0 ? pth.Substring(0, bs) : pth;
+                            }
+                            Bump(fileFolders, fo);
+                        } else if (c == "DEV") {
+                            if (act == "CONNECTED") dConn++; else if (act == "DISCONNECTED") dDisc++;
+                        } else if (c == "SVC") {
+                            if (act == "STARTED") sStarted++; else if (act == "STOPPED") sStopped++;
+                        } else if (c == "PWR") {
+                            pwr++;
+                            Bump(pwrKinds, act);
+                            pwrList.Add(f[0] + "  " + f[2] + "  " + f[5]);
+                            if (pwrList.Count > 8) pwrList.RemoveAt(0);
+                        }
+                    }
+                }
+            }
+        }
+        // busiest hour
+        int best = -1; long bestN = 0;
+        for (int h = 0; h < 24; h++) { if (hours[h] > bestN) { bestN = hours[h]; best = h; } }
+        string busiest = "";
+        if (best >= 0) {
+            DateTime hs = now.LocalDateTime.AddHours(-(23 - best));
+            hs = new DateTime(hs.Year, hs.Month, hs.Day, hs.Hour, 0, 0);
+            busiest = hs.ToString("ddd ", CultureInfo.InvariantCulture) + HourLabel(hs) + " - " + HourLabel(hs.AddHours(1));
+        }
+        List<KeyValuePair<string, long>> topProc = TopN(procStarted.Count > 0 ? procStarted : procAll, 5);
+        List<KeyValuePair<string, long>> topNet = TopN(netApps, 5);
+        List<KeyValuePair<string, long>> topFolders = TopN(fileFolders, 3);
+        long fileTotal = cats.ContainsKey("FILE") ? cats["FILE"] : 0;
+        long devTotal = cats.ContainsKey("DEV") ? cats["DEV"] : 0;
+        long svcTotal = cats.ContainsKey("SVC") ? cats["SVC"] : 0;
+
+        StringBuilder o = new StringBuilder();
+        o.Append("In the last 24 hours SysWatch recorded ").Append(total.ToString("N0", CultureInfo.InvariantCulture)).Append(" events.");
+        if (total > 0 && busiest.Length > 0) o.Append(" The busiest hour was ").Append(busiest).Append(" with ").Append(bestN.ToString("N0", CultureInfo.InvariantCulture)).Append(" events.");
+        o.Append(" Programs started ").Append(pStarted.ToString("N0", CultureInfo.InvariantCulture)).Append(" times and stopped ").Append(pStopped.ToString("N0", CultureInfo.InvariantCulture)).Append(" times");
+        if (topProc.Count > 0) o.Append("; the programs started most often were ").Append(TopText(topProc));
+        o.Append(". ");
+        o.Append("Network connections opened ").Append(nOpened.ToString("N0", CultureInfo.InvariantCulture)).Append(" times and closed ").Append(nClosed.ToString("N0", CultureInfo.InvariantCulture)).Append(" times");
+        if (topNet.Count > 0) o.Append("; the apps using the network most were ").Append(TopText(topNet));
+        o.Append(". ");
+        o.Append("There were ").Append(fileTotal.ToString("N0", CultureInfo.InvariantCulture)).Append(" file changes (")
+         .Append(fCreated).Append(" created, ").Append(fModified).Append(" modified, ").Append(fRenamed).Append(" renamed, ").Append(fDeleted).Append(" deleted)");
+        if (topFolders.Count > 0) o.Append(", mostly in ").Append(TopText(topFolders));
+        o.Append(". ");
+        o.Append("Devices connected ").Append(dConn).Append(" time(s) and disconnected ").Append(dDisc).Append(" time(s) (").Append(devTotal).Append(" device events). ");
+        o.Append("Windows services changed ").Append(svcTotal).Append(" time(s) (").Append(sStarted).Append(" started, ").Append(sStopped).Append(" stopped). ");
+        if (pwr > 0) {
+            o.Append("There were ").Append(pwr).Append(" power, sleep or sign-in events (");
+            List<KeyValuePair<string, long>> pk = TopN(pwrKinds, 9);
+            for (int i = 0; i < pk.Count; i++) { if (i > 0) o.Append(", "); o.Append(pk[i].Value).Append(" ").Append(pk[i].Key.ToLowerInvariant()); }
+            o.Append("). ");
+        } else {
+            o.Append("No sleep, wake, sign-in or power events were recorded. ");
+        }
+        o.Append(alerts == 0 ? "There were no alerts." : ("There were " + alerts + " alert(s) (warnings, errors or startup changes)."));
+        string overview = o.ToString();
+
+        string gen = now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
+        StringBuilder j = new StringBuilder(8192);
+        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v6.8\",");
+        j.Append("\"generated_at\":\"").Append(gen).Append("\",");
+        j.Append("\"window_start\":\"").Append(from.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)).Append("\",");
+        j.Append("\"window_end\":\"").Append(gen).Append("\",");
+        j.Append("\"window_hours\":24,");
+        j.Append("\"files\":[");
+        if (files != null) { for (int i = 0; i < files.Length; i++) { if (i > 0) j.Append(','); j.Append('"').Append(JsonEsc(files[i] ?? "")).Append('"'); } }
+        j.Append("],");
+        j.Append("\"oldest_event\":\"").Append(JsonEsc(oldest)).Append("\",\"newest_event\":\"").Append(JsonEsc(newest)).Append("\",");
+        j.Append("\"total_events\":").Append(total).Append(',');
+        j.Append("\"busiest_hour\":\"").Append(JsonEsc(busiest)).Append("\",\"busiest_hour_events\":").Append(bestN).Append(',');
+        j.Append("\"overview\":\"").Append(JsonEsc(overview)).Append("\",");
+        j.Append("\"categories\":{");
+        for (int i = 0; i < catOrder.Length; i++) { if (i > 0) j.Append(','); long v; cats.TryGetValue(catOrder[i], out v); j.Append('"').Append(catOrder[i]).Append("\":").Append(v); }
+        foreach (KeyValuePair<string, long> kv in cats) { bool known = false; foreach (string c0 in catOrder) if (c0 == kv.Key) known = true; if (!known) j.Append(",\"").Append(JsonEsc(kv.Key)).Append("\":").Append(kv.Value); }
+        j.Append("},");
+        j.Append("\"activity\":{\"programs_started\":").Append(pStarted).Append(",\"programs_stopped\":").Append(pStopped);
+        j.Append(",\"connections_opened\":").Append(nOpened).Append(",\"connections_closed\":").Append(nClosed);
+        j.Append(",\"files_created\":").Append(fCreated).Append(",\"files_modified\":").Append(fModified).Append(",\"files_renamed\":").Append(fRenamed).Append(",\"files_deleted\":").Append(fDeleted);
+        j.Append(",\"devices_connected\":").Append(dConn).Append(",\"devices_disconnected\":").Append(dDisc);
+        j.Append(",\"services_started\":").Append(sStarted).Append(",\"services_stopped\":").Append(sStopped);
+        j.Append(",\"power_events\":").Append(pwr).Append(",\"alerts\":").Append(alerts).Append("},");
+        j.Append("\"top_processes\":"); AppendTopJson(j, topProc); j.Append(',');
+        j.Append("\"top_network_apps\":"); AppendTopJson(j, topNet); j.Append(',');
+        j.Append("\"top_file_folders\":"); AppendTopJson(j, topFolders); j.Append(',');
+        j.Append("\"recent_alerts\":[");
+        for (int i = recentAlertJson.Count - 1, k = 0; i >= 0; i--, k++) { if (k > 0) j.Append(','); j.Append(recentAlertJson[i]); }
+        j.Append("],");
+        j.Append("\"power_events\":[");
+        for (int i = pwrList.Count - 1, k = 0; i >= 0; i--, k++) { if (k > 0) j.Append(','); j.Append('"').Append(JsonEsc(pwrList[i])).Append('"'); }
+        j.Append("],");
+        j.Append("\"hourly\":[");
+        for (int h = 0; h < 24; h++) {
+            DateTime hs = now.LocalDateTime.AddHours(-(23 - h));
+            if (h > 0) j.Append(',');
+            j.Append("{\"hour\":\"").Append(hs.ToString("MM-dd HH:00", CultureInfo.InvariantCulture)).Append("\",\"events\":").Append(hours[h]).Append('}');
+        }
+        j.Append("],");
+        j.Append("\"storage\":").Append(string.IsNullOrEmpty(storageJson) ? "null" : storageJson).Append(',');
+        sw.Stop();
+        j.Append("\"generation_ms\":").Append(sw.ElapsedMilliseconds).Append('}');
+        r.DigestJson = j.ToString();
+
+        string nl = "\r\n";
+        StringBuilder t = new StringBuilder(4096);
+        t.Append("SysWatch ").Append(version).Append(" - Daily Log Digest (Last 24 Hours)").Append(nl);
+        t.Append("=====================================================").Append(nl);
+        t.Append("Generated : ").Append(LocalText(now)).Append(nl);
+        t.Append("Window    : ").Append(LocalText(from)).Append("  to  ").Append(LocalText(now)).Append(nl).Append(nl);
+        t.Append(overview).Append(nl).Append(nl);
+        t.Append("Category breakdown").Append(nl);
+        for (int i = 0; i < catOrder.Length; i++) { long v; cats.TryGetValue(catOrder[i], out v); t.Append("  ").Append(catOrder[i].PadRight(5)).Append(" ").Append(v.ToString("N0", CultureInfo.InvariantCulture)).Append(nl); }
+        t.Append(nl).Append("Top 5 programs started").Append(nl);
+        if (topProc.Count == 0) t.Append("  none").Append(nl);
+        foreach (KeyValuePair<string, long> kv in topProc) t.Append("  ").Append(kv.Value.ToString().PadLeft(7)).Append("  ").Append(kv.Key).Append(nl);
+        t.Append(nl).Append("Top 5 network apps").Append(nl);
+        if (topNet.Count == 0) t.Append("  none").Append(nl);
+        foreach (KeyValuePair<string, long> kv in topNet) t.Append("  ").Append(kv.Value.ToString().PadLeft(7)).Append("  ").Append(kv.Key).Append(nl);
+        t.Append(nl).Append("Recent alerts (newest first)").Append(nl);
+        if (recentAlerts.Count == 0) t.Append("  none").Append(nl);
+        for (int i = recentAlerts.Count - 1; i >= 0; i--) t.Append("  ").Append(recentAlerts[i]).Append(nl);
+        t.Append(nl).Append("Power, sleep and sign-in events (newest first)").Append(nl);
+        if (pwrList.Count == 0) t.Append("  none").Append(nl);
+        for (int i = pwrList.Count - 1; i >= 0; i--) t.Append("  ").Append(pwrList[i]).Append(nl);
+        t.Append(nl).Append("Storage and 250 MB rotation").Append(nl).Append("  ").Append(storageText ?? "").Append(nl);
+        r.DigestText = t.ToString();
+        r.DigestEvents = total;
+        r.DigestMs = sw.ElapsedMilliseconds;
+        return r;
+    }
 }
 '@ -ErrorAction Stop
     }
@@ -1057,7 +1327,7 @@ function Send-ChunkedBytes {
 }
 
 
-# v6.7: fast C#-powered /api/events handler (falls back to Get-EventsResponse only if C# failed to load).
+# v6.8: fast C#-powered /api/events handler (falls back to Get-EventsResponse only if C# failed to load).
 function Send-EventsFast {
     param($Context, $Query)
     if ($script:ExportScanReady) {
@@ -1087,7 +1357,7 @@ function Send-EventsFast {
         try {
             $r = [SysWatchEngine66]::QueryEvents($file, $category, $q, $sev, $alertsOnly, $limit, $offset, $date, $today, $dates, $gen)
             $sw.Stop()
-            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v6.7' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v6.8' } catch { }
             try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
             Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
             return
@@ -1096,7 +1366,7 @@ function Send-EventsFast {
     Send-Json $Context 200 (Get-EventsResponse $Query)
 }
 
-# v6.7: Last 10 Minutes Live Timeline (1-minute buckets, cached 5 seconds).
+# v6.8: Last 10 Minutes Live Timeline (1-minute buckets, cached 5 seconds).
 $script:TimelineCacheBytes = $null
 $script:TimelineCacheAt = [datetime]::MinValue
 function Send-TimelineResponse {
@@ -1121,7 +1391,7 @@ function Send-TimelineResponse {
     Send-Json $Context 200 ([ordered]@{ window_minutes = 10; buckets = @(); totals = [ordered]@{ proc = 0; net = 0; file = 0; alerts = 0; dev = 0; svc = 0; other = 0; total = 0 }; summary = 'Timeline unavailable.'; engine = 'fallback'; generated_at = $gen })
 }
 
-# v6.7: Top Resource Hogs Right Now (Top 5 CPU and Top 5 RAM, cached 5 seconds).
+# v6.8: Top Resource Hogs Right Now (Top 5 CPU and Top 5 RAM, cached 5 seconds).
 $script:TopProcCache = $null
 $script:TopProcCacheAt = [datetime]::MinValue
 $script:PrevProcCpu = @{}
@@ -1328,7 +1598,7 @@ function Send-Export {
             try { $Context.Response.Headers['X-SysWatch-Export-Rows'] = [string]$r.Rows } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Matched'] = [string]$r.Matched } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v6.7' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v6.8' } catch { }
             Send-ChunkedBytes $Context 200 $type ([byte[]]$r.Body)
             return
         }
@@ -1494,7 +1764,7 @@ function Get-StatusResponse {
             $resp['disk_guard']['rotation_status'] = $span.rotation_status
         }
     } catch { }
-    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v6.7' } else { 'powershell' })
+    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v6.8' } else { 'powershell' })
     return $resp
 }
 
@@ -2866,7 +3136,7 @@ function Invoke-WatchRulesChange {
     return [ordered]@{ code = 200; body = $resp }
 }
 
-# v6.7: GET /api/session-bundle?start=<iso>&end=<iso>&format=zip|jsonl|csv
+# v6.8: GET /api/session-bundle?start=<iso>&end=<iso>&format=zip|jsonl|csv
 # Record Session debug bundle: every event between start and end, sliced by the compiled C# engine.
 function Get-SessionLogFiles {
     param([datetimeoffset]$Start, [datetimeoffset]$End)
@@ -2921,7 +3191,7 @@ function Send-SessionBundle {
     $sw.Stop()
     try { $Context.Response.Headers['X-SysWatch-Session-Events'] = [string]$r.SessionEvents } catch { }
     try { $Context.Response.Headers['X-SysWatch-Session-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v6.7' } catch { }
+    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v6.8' } catch { }
     if ($format -eq 'jsonl') {
         try { $Context.Response.Headers['Content-Disposition'] = 'attachment; filename="syswatch-session-' + $stamp + '.jsonl"' } catch { }
         Send-ChunkedBytes $Context 200 'application/x-ndjson; charset=utf-8' ($Utf8.GetBytes([string]$r.SessionJsonl))
@@ -2950,13 +3220,293 @@ function Send-SessionBundle {
     Send-ChunkedBytes $Context 200 'application/zip' ([byte[]]$bytes)
 }
 
+
+# =====================================================================
+#  v6.8: WATCHED FOLDERS API  (state\watched-folders.json)
+# =====================================================================
+#  GET  /api/watched-folders   list the watched folders + paused flag
+#  POST /api/watched-folders   op = add | remove | pause | resume | toggle | set_paused | reset
+#       (localhost dashboard only, needs the X-SysWatch-Control: 1 header)
+#  The logger re-reads this file only when its LastWriteTimeUtc changes.
+
+function Get-WatchedFoldersFile { return (Join-Path $StatePath 'watched-folders.json') }
+
+function Get-DefaultWatchedFolders {
+    $profile = $env:USERPROFILE
+    if (-not $profile) { $profile = 'C:\Users\donta' }
+    return @((Join-Path $profile 'AI-Apps'), (Join-Path $profile 'Desktop'))
+}
+
+function Test-OneDrivePathText {
+    param([string]$P)
+    if (-not $P) { return $false }
+    return ($P.ToLowerInvariant().Replace('/', '\') -match '\\onedrive[^\\]*(\\|$)')
+}
+
+function Read-WatchedFolders {
+    $file = Get-WatchedFoldersFile
+    $folders = $null
+    $paused = $false
+    if (Test-Path -LiteralPath $file -PathType Leaf) {
+        try {
+            $text = Read-SharedText $file
+            if ($text -and $text.Trim()) {
+                $doc = $text | ConvertFrom-Json
+                if ($null -ne $doc.paused) { $paused = [bool]$doc.paused }
+                $folders = @()
+                foreach ($f in @($doc.folders)) {
+                    $p = ([string]$f).Trim()
+                    if ($p -and ($folders -notcontains $p)) { $folders += $p }
+                }
+            }
+        } catch { $folders = $null }
+    }
+    if ($null -eq $folders) {
+        $folders = @(Get-DefaultWatchedFolders)
+        try { Save-WatchedFolders -Folders $folders -Paused $false } catch { }
+        $paused = $false
+    }
+    return [ordered]@{ folders = @($folders); paused = $paused }
+}
+
+function Save-WatchedFolders {
+    param([string[]]$Folders, [bool]$Paused)
+    if (-not (Test-Path -LiteralPath $StatePath -PathType Container)) { New-Item -ItemType Directory -Path $StatePath -Force | Out-Null }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('{' + [char]10 + '  "version": 1,' + [char]10 + '  "paused": ' + $(if ($Paused) { 'true' } else { 'false' }) + ',' + [char]10)
+    [void]$sb.Append('  "updated_at": ' + (ConvertTo-JsonAsciiString (([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz"))) + ',' + [char]10 + '  "folders": [')
+    $arr = @($Folders)
+    for ($i = 0; $i -lt $arr.Count; $i++) {
+        if ($i -gt 0) { [void]$sb.Append(',') }
+        [void]$sb.Append([char]10 + '    ' + (ConvertTo-JsonAsciiString ([string]$arr[$i])))
+    }
+    if ($arr.Count -gt 0) { [void]$sb.Append([char]10 + '  ') }
+    [void]$sb.Append(']' + [char]10 + '}' + [char]10)
+    $file = Get-WatchedFoldersFile
+    $tmp = $file + '.tmp'
+    [System.IO.File]::WriteAllText($tmp, $sb.ToString(), $Utf8)
+    for ($attempt = 1; $attempt -le 10; $attempt++) {
+        try {
+            if ([System.IO.File]::Exists($file)) {
+                try { [System.IO.File]::Replace($tmp, $file, [NullString]::Value) }
+                catch [System.PlatformNotSupportedException] { [System.IO.File]::Delete($file); [System.IO.File]::Move($tmp, $file) }
+            } else {
+                [System.IO.File]::Move($tmp, $file)
+            }
+            return
+        } catch {
+            if ($attempt -eq 10) { throw }
+            Start-Sleep -Milliseconds 30
+        }
+    }
+}
+
+function Get-WatchedFoldersResponse {
+    param([string]$Message = '')
+    $w = Read-WatchedFolders
+    $items = @()
+    foreach ($f in @($w.folders)) {
+        $items += [ordered]@{ path = [string]$f; exists = [bool](Test-Path -LiteralPath $f -PathType Container) }
+    }
+    $loggerInfo = $null
+    try {
+        $st = Read-JsonFile (Join-Path $StatePath 'status.json')
+        if ($st -and $st.PSObject.Properties['file_watcher']) { $loggerInfo = $st.file_watcher }
+    } catch { }
+    $plain = ''
+    if ($w.paused) { $plain = 'The file watcher is paused. Folder changes are not being logged right now.' }
+    elseif (@($w.folders).Count -eq 0) { $plain = 'No folders are being watched. Add a folder to start logging file changes.' }
+    else { $plain = 'Watching ' + @($w.folders).Count + ' folder(s) for new, changed, renamed and deleted files.' }
+    return [ordered]@{
+        ok = $true; version = $script:Version; file = (Get-WatchedFoldersFile)
+        paused = [bool]$w.paused; count = @($w.folders).Count
+        folders = @($w.folders); folder_info = @($items)
+        defaults = @(Get-DefaultWatchedFolders)
+        logger_file_watcher = $loggerInfo
+        plain_english = $plain
+        message = $Message
+    }
+}
+
+function Invoke-WatchedFoldersChange {
+    param([string]$Body)
+    $req = $null
+    try { if ($Body -and $Body.Trim()) { $req = $Body | ConvertFrom-Json } } catch { $req = $null }
+    if ($null -eq $req) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Send a JSON body, for example {"op":"add","path":"C:\\Users\\donta\\Documents"}.' } } }
+    $op = ([string](Get-Prop $req 'op')).Trim().ToLowerInvariant()
+    if (-not $op) { $op = ([string](Get-Prop $req 'action')).Trim().ToLowerInvariant() }
+    if ($op -eq 'delete') { $op = 'remove' }
+    if ($op -eq 'reset_defaults' -or $op -eq 'defaults') { $op = 'reset' }
+    if (@('add', 'remove', 'pause', 'resume', 'toggle', 'set_paused', 'reset') -notcontains $op) {
+        return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Unknown op. Use add, remove, pause, resume, toggle or reset.' } }
+    }
+    $w = Read-WatchedFolders
+    $folders = @($w.folders)
+    $paused = [bool]$w.paused
+    $msg = ''
+    if ($op -eq 'add' -or $op -eq 'remove') {
+        $p = ([string](Get-Prop $req 'path')).Trim()
+        if (-not $p) { $p = ([string](Get-Prop $req 'folder')).Trim() }
+        $p = $p.Trim('"').Trim()
+        if (-not $p) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Please type a folder path.' } } }
+        if ($p.Length -gt 300 -or $p -match '[\x00-\x1f<>"|?*]') { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'That folder path contains characters that are not allowed.' } } }
+        if (-not [System.IO.Path]::IsPathRooted($p) -or $p -notmatch '^[A-Za-z]:[\\/]') { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Please use a full folder path, for example C:\Users\donta\Documents.' } } }
+        try { $full = [System.IO.Path]::GetFullPath($p) } catch { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'That folder path is not valid.' } } }
+        if ($full.Length -gt 3) { $full = $full.TrimEnd('\') }
+        if (Test-OneDrivePathText $full) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'OneDrive folders cannot be watched by SysWatch.' } } }
+        if ($op -eq 'add') {
+            if (-not (Test-Path -LiteralPath $full -PathType Container)) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = ('That folder does not exist: ' + $full) } } }
+            if ($folders.Count -ge 20) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'You can watch at most 20 folders. Remove one first.' } } }
+            $dup = $false
+            foreach ($f in $folders) { if (([string]$f).TrimEnd('\') -ieq $full) { $dup = $true } }
+            if ($dup) { $msg = 'That folder is already on the watchlist.' }
+            else { $folders += $full; $msg = 'Added ' + $full + ' to the watched folders.' }
+        } else {
+            $kept = @()
+            $found = $false
+            foreach ($f in $folders) {
+                if (([string]$f).TrimEnd('\') -ieq $full) { $found = $true } else { $kept += $f }
+            }
+            if (-not $found) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = ('That folder is not on the watchlist: ' + $full) } } }
+            $folders = @($kept)
+            $msg = 'Removed ' + $full + ' from the watched folders.'
+        }
+    } elseif ($op -eq 'pause') { $paused = $true; $msg = 'File watcher paused.' }
+    elseif ($op -eq 'resume') { $paused = $false; $msg = 'File watcher resumed.' }
+    elseif ($op -eq 'toggle') { $paused = -not $paused; $msg = $(if ($paused) { 'File watcher paused.' } else { 'File watcher resumed.' }) }
+    elseif ($op -eq 'set_paused') {
+        $v = Get-Prop $req 'paused'
+        if ($null -eq $v) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'set_paused needs "paused": true or false.' } } }
+        $paused = [bool]$v
+        $msg = $(if ($paused) { 'File watcher paused.' } else { 'File watcher resumed.' })
+    } elseif ($op -eq 'reset') {
+        $folders = @(Get-DefaultWatchedFolders)
+        $paused = $false
+        $msg = 'Watched folders reset to the defaults (AI-Apps and Desktop), file watcher running.'
+    }
+    try { Save-WatchedFolders -Folders ([string[]]@($folders)) -Paused $paused } catch {
+        return [ordered]@{ code = 500; body = [ordered]@{ ok = $false; error = ('Could not save the watched folders: ' + $_.Exception.Message) } }
+    }
+    return [ordered]@{ code = 200; body = (Get-WatchedFoldersResponse $msg) }
+}
+
+# =====================================================================
+#  v6.8: DAILY LOG DIGEST  (state\daily-digest.json / state\daily-digest.txt)
+# =====================================================================
+#  GET  /api/daily-digest   returns the saved digest; regenerates it when it
+#                           is missing or older than 15 minutes.
+#  POST /api/daily-digest   (X-SysWatch-Control: 1) regenerates and saves now.
+
+$script:DigestMaxAgeMin = 15
+
+function Get-DigestJsonFile { return (Join-Path $StatePath 'daily-digest.json') }
+function Get-DigestTextFile { return (Join-Path $StatePath 'daily-digest.txt') }
+
+function Write-DigestFile {
+    param([string]$Target, [string]$Text)
+    $tmp = $Target + '.tmp'
+    [System.IO.File]::WriteAllText($tmp, $Text, $Utf8)
+    for ($attempt = 1; $attempt -le 10; $attempt++) {
+        try {
+            if ([System.IO.File]::Exists($Target)) {
+                try { [System.IO.File]::Replace($tmp, $Target, [NullString]::Value) }
+                catch [System.PlatformNotSupportedException] { [System.IO.File]::Delete($Target); [System.IO.File]::Move($tmp, $Target) }
+            } else { [System.IO.File]::Move($tmp, $Target) }
+            return
+        } catch {
+            if ($attempt -eq 10) { throw }
+            Start-Sleep -Milliseconds 30
+        }
+    }
+}
+
+function New-DailyDigest {
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $now = Get-Date
+    $files = @()
+    foreach ($d in @($now.AddDays(-1), $now)) {
+        $f = Join-Path $LogPath ('syswatch-' + $d.ToString('yyyy-MM-dd') + '.jsonl')
+        if (Test-Path -LiteralPath $f -PathType Leaf) { $files += $f }
+    }
+    $g = Get-DiskGuardInfo
+    $healthy = ($g.status -ne 'high')
+    $rot = 'healthy'
+    if ($g.status -eq 'high') { $rot = 'near the cap' }
+    $storageText = ('Logs use ' + $g.used_mb + ' MB of the ' + $g.max_mb + ' MB cap (' + $g.pct_used + '%, ' + $g.file_count + ' files). Automatic safe rotation: ' + $rot + '. Oldest log day: ' + $g.oldest_date + ', newest: ' + $g.newest_date + '.')
+    $storageJson = ConvertTo-Json -InputObject ([ordered]@{
+        used_mb = $g.used_mb; used_bytes = $g.used_bytes; max_mb = $g.max_mb; pct_used = $g.pct_used
+        file_count = $g.file_count; status = $g.status; healthy = $healthy
+        rotation_status = $rot; retention_days = $g.retention_days
+        oldest_date = $g.oldest_date; newest_date = $g.newest_date
+        last_pruned_count = $g.last_pruned_count
+    }) -Compress
+    if (-not $script:ExportScanReady) { throw 'The compiled C# engine is not available.' }
+    $r = [SysWatchEngine66]::DailyDigest([string[]]$files, [datetimeoffset]$now, $script:Version, $storageText, $storageJson)
+    $json = [string]$r.DigestJson
+    $txt = [string]$r.DigestText
+    if (-not (Test-Path -LiteralPath $StatePath -PathType Container)) { New-Item -ItemType Directory -Path $StatePath -Force | Out-Null }
+    Write-DigestFile (Get-DigestJsonFile) ($json + [char]10)
+    Write-DigestFile (Get-DigestTextFile) $txt
+    $sw.Stop()
+    return [ordered]@{ json = $json; total_ms = [math]::Round($sw.Elapsed.TotalMilliseconds, 1); engine_ms = [long]$r.DigestMs }
+}
+
+function Send-DailyDigest {
+    param($Context, [bool]$Force)
+    $jf = Get-DigestJsonFile
+    $tf = Get-DigestTextFile
+    $stale = $true
+    $ageSec = $null
+    if ((Test-Path -LiteralPath $jf -PathType Leaf) -and (Test-Path -LiteralPath $tf -PathType Leaf)) {
+        $age = ((Get-Date) - (Get-Item -LiteralPath $jf).LastWriteTime).TotalSeconds
+        $ageSec = [math]::Round($age, 0)
+        if ($age -lt ($script:DigestMaxAgeMin * 60) -and $age -ge -60) { $stale = $false }
+    }
+    $regenerated = $false
+    $genMs = $null
+    if ($Force -or $stale) {
+        try {
+            $n = New-DailyDigest
+            $regenerated = $true
+            $genMs = $n.total_ms
+            $ageSec = 0
+        } catch {
+            if (-not (Test-Path -LiteralPath $jf -PathType Leaf)) {
+                Send-Json $Context 500 ([ordered]@{ ok = $false; error = ('Could not build the Daily Log Digest: ' + $_.Exception.Message) })
+                return
+            }
+        }
+    }
+    try {
+        $doc = (Read-SharedText $jf) | ConvertFrom-Json
+    } catch {
+        Send-Json $Context 500 ([ordered]@{ ok = $false; error = 'The saved Daily Log Digest could not be read.' })
+        return
+    }
+    $txt = ''
+    try { $txt = Read-SharedText $tf } catch { }
+    $out = [ordered]@{
+        ok = $true
+        cached = (-not $regenerated)
+        regenerated = $regenerated
+        age_seconds = $ageSec
+        refresh_minutes = $script:DigestMaxAgeMin
+        generation_total_ms = $genMs
+        json_file = $jf
+        text_file = $tf
+        digest = $doc
+        text = $txt
+    }
+    Send-Json $Context 200 $out
+}
+
 function Handle-Request {
     param($Context)
     $req = $Context.Request
     $path = $req.Url.AbsolutePath
     if ($req.HttpMethod -eq 'POST') {
         # v6 control endpoints (localhost dashboard only).
-        $control = @('/api/logger/start', '/api/logger/stop', '/api/logs/prune', '/api/watch-rules')
+        $control = @('/api/logger/start', '/api/logger/stop', '/api/logs/prune', '/api/watch-rules', '/api/watched-folders', '/api/daily-digest')
         if ($control -notcontains $path) {
             Send-Text $Context 405 'POST is only supported for the logger and cleanup buttons.'
             return
@@ -2975,6 +3525,17 @@ function Handle-Request {
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $wr = Invoke-WatchRulesChange $bodyText
             Send-Json $Context ([int]$wr.code) $wr.body
+            return
+        } elseif ($path -eq '/api/watched-folders') {
+            # v6.8: add / remove / pause / resume / reset the watched folders.
+            $bodyText = ''
+            try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
+            $wf = Invoke-WatchedFoldersChange $bodyText
+            Send-Json $Context ([int]$wf.code) $wf.body
+            return
+        } elseif ($path -eq '/api/daily-digest') {
+            # v6.8: refresh and save the Daily Log Digest now.
+            Send-DailyDigest $Context $true
             return
         } else {
             $r = Invoke-LogRetention 'dashboard button'
@@ -3022,6 +3583,14 @@ function Handle-Request {
     }
     if ($path -eq '/api/watch-rules') {
         Send-Json $Context 200 (Get-WatchRulesResponse)
+        return
+    }
+    if ($path -eq '/api/watched-folders') {
+        Send-Json $Context 200 (Get-WatchedFoldersResponse)
+        return
+    }
+    if ($path -eq '/api/daily-digest') {
+        Send-DailyDigest $Context $false
         return
     }
     if ($path -eq '/api/status') {
