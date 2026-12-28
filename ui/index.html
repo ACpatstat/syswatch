@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v6.6 - Live Log Dashboard</title>
+<title>SysWatch v6.7 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
     --text: #d7e2ec; --muted: #7f93a6; --accent: #3ddc97;
-    --file: #38c6f4; --proc: #4ade80; --net: #d68cff; --svc: #facc15;
+    --file: #38c6f4; --proc: #4ade80; --net: #d68cff; --svc: #facc15; --dev: #2dd4bf;
     --reg: #ff5d5d; --evt: #fb923c; --warn: #fbbf24; --crit: #ff4d4f;
   }
   * { box-sizing: border-box; }
@@ -203,7 +203,7 @@
   button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
   button.mbadge.na { color: var(--muted); }
   button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
-  /* ---- v6.6: prominent quick-filter pills + live feed search ---- */
+  /* ---- v6.7: prominent quick-filter pills + live feed search ---- */
   .quickfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .quickfilters .qlabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
   .quickpill { border-radius: 999px; padding: 9px 20px; font-weight: bold; font-size: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
@@ -211,10 +211,26 @@
   .quickpill[data-quick="NET"] { color: var(--net); }
   .quickpill[data-quick="FILE"] { color: var(--file); }
   .quickpill[data-quick="ALERTS"] { color: var(--crit); }
+  .quickpill[data-quick="DEV"] { color: var(--dev); }
+  .quickpill[data-quick="SVC"] { color: var(--svc); }
+  /* ---- v6.7: Devices stream + Record Session ---- */
+  .cat[data-cat="DEV"] { color: var(--dev); }
+  .b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
+  .badge.b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
+  .tl10-seg.dev { background: var(--dev); }
+  .tl10-seg.svc { background: var(--svc); }
+  .recwrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  button.recbtn { font-weight: bold; border-color: #7a2a2e; }
+  button.recbtn.recording { background: #7f1d1d; color: #ffffff; border-color: #ef4444; }
+  .recdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #ef4444; margin-right: 6px; animation: recpulse 1.2s infinite; }
+  @keyframes recpulse { 0% { opacity: 1; } 50% { opacity: .25; } 100% { opacity: 1; } }
+  .recstatus { font-size: 12px; color: #fecaca; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .recstatus.done { color: #c9f5dc; }
+  a.recdl { font-size: 12px; color: var(--accent); }
   .quickpill.active { background: #14302a; color: #ffffff; outline: 3px solid var(--accent); border-color: var(--accent); }
   #quickSearch { flex: 1 1 260px; min-width: 180px; font-size: 15px; padding: 9px 12px; }
   button.quickclear { padding: 8px 14px; font-weight: bold; }
-  /* ---- v6.6: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
+  /* ---- v6.7: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
   .ssdbadge {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
     font-size: 12px; background: #0e2618; color: #c9f5dc; border: 1px solid #1f7a55; white-space: nowrap;
@@ -223,7 +239,7 @@
   .ssdbadge .ssdmode { color: var(--accent); font-weight: bold; }
   .ssdbadge.warn { background: #2a2408; border-color: #6b5a12; }
   .ssdbadge.high { background: #2e1012; border-color: #7a2a2e; }
-  /* ---- v6.6: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
+  /* ---- v6.7: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
   .recent5 { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; }
   .recent5 .rlabel { font-weight: bold; color: var(--accent); font-size: 14px; white-space: nowrap; }
   .recent5 .ritem { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
@@ -281,7 +297,7 @@
   details.iraw pre { white-space: pre-wrap; word-break: break-all; color: #c3d1dd; font-size: 12px; margin: 8px 0 2px; }
   .inspector-nav { color: var(--muted); font-size: 12px; margin-top: 12px; }
 
-  /* ---- v6.6: Live Watch Rules + Pause Feed / Jump to Latest ---- */
+  /* ---- v6.7: Live Watch Rules + Pause Feed / Jump to Latest ---- */
   .liverules { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
   .liverules h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
   .lrtemplates { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
@@ -309,7 +325,7 @@
   .rtag.hit { background: #4a3608; color: #ffe9b0; border-color: #a8841c; }
   .rreason { color: #ffd27a; font-size: 12px; margin-top: 2px; }
 
-  /* ---- v6.6: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
+  /* ---- v6.7: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
   .v66grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; margin: 0 0 14px; }
   .v66card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .v66head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
@@ -347,7 +363,7 @@
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v6.6 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v6.7 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -360,6 +376,13 @@
       <button id="loggerBtn" title="Start or stop the SysWatch live logger (runs hidden in the background)">Start Live Logger</button>
     </span>
     <button class="bundle" id="bundleBtn" title="Download one zip file with SysWatch status, today's summary, Needs Attention items, recent events and the debug log tail">Export Diagnostic Bundle</button>
+    <span class="recwrap" id="recordWrap">
+      <button type="button" class="recbtn" id="recordBtn" title="Record Session: start capturing every live event, then stop to download one debug bundle (zip with a plain-English summary, JSONL and CSV).">Record Session</button>
+      <span class="recstatus" id="recordStatus" aria-live="polite"></span>
+      <a class="recdl" id="recordZip" href="#" hidden>ZIP</a>
+      <a class="recdl" id="recordJsonl" href="#" hidden>JSONL</a>
+      <a class="recdl" id="recordCsv" href="#" hidden>CSV</a>
+    </span>
     <span class="ssdwrap" id="ssdWrap">
       <button type="button" id="ssdBadge" class="ssdbadge" aria-expanded="false" aria-controls="ssdPopover" title="Click to see log storage, oldest and newest log times, automatic 250 MB rotation, and SSD-friendly write details.">Storage &amp; SSD Mode: checking...</button>
       <div id="ssdPopover" class="ssdpop" role="dialog" aria-label="Storage and SSD Mode details" hidden></div>
@@ -399,6 +422,8 @@
         <button type="button" class="tl10-leg" data-tlcat="PROC"><span class="tl10-dot" style="background:var(--proc)"></span>Process (<span id="tl10TotProc">0</span>)</button>
         <button type="button" class="tl10-leg" data-tlcat="NET"><span class="tl10-dot" style="background:var(--net)"></span>Network (<span id="tl10TotNet">0</span>)</button>
         <button type="button" class="tl10-leg" data-tlcat="FILE"><span class="tl10-dot" style="background:var(--file)"></span>File (<span id="tl10TotFile">0</span>)</button>
+        <button type="button" class="tl10-leg" data-tlcat="DEV"><span class="tl10-dot" style="background:var(--dev)"></span>Devices (<span id="tl10TotDev">0</span>)</button>
+        <button type="button" class="tl10-leg" data-tlcat="SVC"><span class="tl10-dot" style="background:var(--svc)"></span>Services (<span id="tl10TotSvc">0</span>)</button>
         <button type="button" class="tl10-leg" data-tlcat="ALERTS"><span class="tl10-dot" style="background:var(--crit)"></span>Alerts (<span id="tl10TotAlerts">0</span>)</button>
       </div>
     </div>
@@ -516,6 +541,8 @@
     <button type="button" class="quickpill" data-quick="PROC" title="Show only programs starting and stopping">Process</button>
     <button type="button" class="quickpill" data-quick="NET" title="Show only network connections">Network</button>
     <button type="button" class="quickpill" data-quick="FILE" title="Show only file changes">File</button>
+    <button type="button" class="quickpill" data-quick="DEV" title="Show only USB and device plug / unplug events">Devices</button>
+    <button type="button" class="quickpill" data-quick="SVC" title="Show only Windows service starts, stops and status changes">Services</button>
     <button type="button" class="quickpill" data-quick="ALERTS" title="Show only critical alerts">Alerts</button>
     <input id="quickSearch" type="search" placeholder="Search the live feed (app, file, keyword)..." autocomplete="off" aria-label="Search the live feed">
     <button type="button" class="quickclear" id="quickClear" title="Clear the search box">Clear</button>
@@ -538,6 +565,7 @@
     <button class="cat" data-cat="SVC">SVC</button>
     <button class="cat" data-cat="REG">REG</button>
     <button class="cat" data-cat="EVT">EVT</button>
+    <button class="cat" data-cat="DEV" title="USB and device plug / unplug events">DEV</button>
     <button class="cat" data-cat="SYS" title="SysWatch resource alerts: CPU, RAM, GPU or disk spikes">SYS</button>
     <button class="cat needs" data-cat="NEEDS" title="Show only items that may need a look: critical alerts, warnings, CPU/RAM/GPU/disk spikes, Windows errors, repeated errors and Watchlist matches">NEEDS ATTENTION <span class="badgecount" id="needsCount">0</span></button>
     <button class="cat" data-cat="ALERTS">ALERTS ONLY</button>
@@ -604,7 +632,7 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v6.6 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v6.7 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
 <div id="inspectorBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
 <aside id="eventInspector" class="inspector" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle" aria-hidden="true">
@@ -859,7 +887,7 @@
     if (!data._keep) lastData = data;
     var events = data._keep ? (data.events || []) : viewEvents(data);
     if (!Array.isArray(events)) events = [events];
-    // v6.6: while the feed is paused, keep the visible rows (and inspector rows) frozen.
+    // v6.7: while the feed is paused, keep the visible rows (and inspector rows) frozen.
     var fkey = state.category + '|' + state.q + '|' + state.date;
     var skipFeed = feedPaused && !feedForceRender && fkey === feedFrozenFilter && currentEvents.length > 0;
     if (skipFeed) {
@@ -1087,7 +1115,7 @@
     var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
     if (state.debug && wasPaused) { state.paused = false; loadDebug(); state.paused = true; }
   });
-  // v6.6: clicking a row opens the Event Inspector (see below).
+  // v6.7: clicking a row opens the Event Inspector (see below).
 
   $('pauseBtn').addEventListener('click', function () {
     state.paused = !state.paused;
@@ -1098,7 +1126,7 @@
   });
 
 
-  // ---------- v6.6: quick-filter pills + live feed search ----------
+  // ---------- v6.7: quick-filter pills + live feed search ----------
   function syncQuickFilters() {
     Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-quick') === state.category);
@@ -1435,7 +1463,7 @@
   });
 
 
-  // ---------- v6.6: Plain-English Event Inspector ----------
+  // ---------- v6.7: Plain-English Event Inspector ----------
   var inspectorKey = '';        // event key of the row shown in the drawer
   var inspectorEvent = null;    // the event object shown in the drawer
   var inspectorReturnFocus = null;
@@ -1490,6 +1518,9 @@
     } else if (cat === 'SVC') {
       m = /^(.*?)\s\s+(.*)$/.exec(detail);
       if (m) { out.service = m[1].trim(); out.change = m[2].trim(); } else { out.service = detail; }
+    } else if (cat === 'DEV') {
+      m = /^(.*?):\s+(.*?)\s\s+\[([^\]]*)\]\s\s+(\S+)(?:\s\s+\((.*)\))?\s*$/.exec(detail);
+      if (m) { out.devKind = m[1].trim(); out.devName = m[2].trim(); out.devClass = m[3].trim(); out.devId = m[4].trim(); out.devChange = m[5] || ''; }
     }
     if (e.process) out.process = String(e.process);
     if (e.path) out.path = String(e.path);
@@ -1510,6 +1541,7 @@
     if (cat === 'FILE') return 'File';
     if (cat === 'REG' || cat === 'EVT') return 'Alert';
     if (cat === 'SVC') return 'Service';
+    if (cat === 'DEV') return 'Device';
     if (cat === 'SYS') return 'Alert';
     return cat || 'Event';
   }
@@ -1558,6 +1590,14 @@
       if (!summary) summary = String(e.detail || '');
       context = 'SysWatch noticed that a part of your computer (CPU, RAM, GPU or disk) was very busy or nearly full.';
       watch = 'Usually fine during games, updates or AI work; a problem only if it stays high while you are doing nothing.';
+    } else if (cat === 'DEV') {
+      var dn = e.device_name || p.devName || String(e.detail || '');
+      var dk = e.device_kind || p.devKind || 'Device';
+      if (!summary) summary = (act === 'DISCONNECTED' ? 'A device was disconnected: ' : (act === 'STATUS' ? 'A device changed status: ' : 'A device was connected: ')) + dn;
+      context = 'This is a hardware or USB device event. ' +
+        (act === 'DISCONNECTED' ? 'The device was unplugged, turned off, or stopped responding.' : (act === 'STATUS' ? 'The device stayed plugged in but its status changed.' : 'The device was plugged in or turned on.')) +
+        ' Device type: ' + dk + '.' + (e.device_class || p.devClass ? ' Windows device class: ' + (e.device_class || p.devClass) + '.' : '');
+      watch = 'Worth a look if a device you are using (monitor, headset, drive, controller) keeps disconnecting.';
     } else if (cat === 'SVC') {
       if (!summary) summary = 'A Windows service changed: ' + String(e.detail || '');
       context = 'Services are background programs that Windows runs without a window, like printing, updates or audio.' + (p.change ? ' Change: ' + p.change + '.' : '');
@@ -1583,7 +1623,26 @@
       rows.push(['Parent Process', parentLabel]);
     }
     if (e.command_line) rows.push(['Command Line', String(e.command_line)]);
-    if (p.service) rows.push(['Service', p.service]);
+    if (cat === 'DEV') {
+      rows.push(['Device name', String(e.device_name || p.devName || '')]);
+      rows.push(['Device type', String(e.device_kind || p.devKind || '')]);
+      rows.push(['Device class', String(e.device_class || p.devClass || '')]);
+      rows.push(['Instance ID', String(e.instance_id || p.devId || '')]);
+      if (e.device_status) rows.push(['Device status', String(e.device_status)]);
+      if (e.previous_status) rows.push(['Previous status', String(e.previous_status) + ' -> ' + String(e.device_status || '')]);
+    }
+    if (cat === 'NET') {
+      if (e.process_name) rows.push(['Owning process', String(e.process_name) + (e.pid !== undefined && e.pid !== null ? ' (PID ' + e.pid + ')' : '')]);
+      else if (p.process) rows.push(['Owning process', p.process + (p.pid ? ' (PID ' + p.pid + ')' : '')]);
+      if (e.local_endpoint) rows.push(['Local endpoint', String(e.local_endpoint)]);
+      if (e.remote_endpoint) rows.push(['Remote endpoint', String(e.remote_endpoint)]);
+    }
+    if (cat === 'SVC') {
+      if (e.display_name || p.service) rows.push(['Display name', String(e.display_name || p.service || '')]);
+      if (e.service_name) rows.push(['Service name', String(e.service_name)]);
+      if (e.previous_state || e.new_state) rows.push(['State transition', String(e.previous_state || '(new)') + ' -> ' + String(e.new_state || '')]);
+    }
+    if (p.service && cat !== 'SVC') rows.push(['Service', p.service]);
     if (p.change) rows.push(['Status change', p.change]);
     if (p.path) rows.push([p.path2 ? 'Old file path' : 'File path', p.path]);
     if (p.path2) rows.push(['New file path', p.path2]);
@@ -1684,7 +1743,7 @@
     } else { fallback(); }
   });
 
-  // ---------- v6.6: Export Filtered (active quick filter + search) ----------
+  // ---------- v6.7: Export Filtered (active quick filter + search) ----------
   function filteredLabel() {
     var names = { ALL: 'All', PROC: 'Process', NET: 'Network', FILE: 'File', ALERTS: 'Alerts' };
     var c = state.category || 'ALL';
@@ -1738,7 +1797,7 @@
   $('exportFilteredCsv').addEventListener('click', function () { exportFiltered('csv'); });
   $('exportFilteredJsonl').addEventListener('click', function () { exportFiltered('jsonl'); });
 
-  // ---------- v6.6: Storage & SSD Mode header badge ----------
+  // ---------- v6.7: Storage & SSD Mode header badge ----------
   function renderSsdBadge(s) {
     var el = $('ssdBadge');
     if (!el || !s) return;
@@ -1762,7 +1821,7 @@
       (ssd.status_interval_sec ? '; status.json is updated about every ' + ssd.status_interval_sec + ' seconds' : '') + '.';
   }
 
-  // ---------- v6.6: Last 5 Minutes live activity summary ----------
+  // ---------- v6.7: Last 5 Minutes live activity summary ----------
   function renderRecent5(s) {
     var r = s && s.recent_5min;
     if (!r) return;
@@ -1775,7 +1834,7 @@
     if (t) t.textContent = r.sentence || '';
   }
 
-  // ---------- v6.6: Storage & SSD Mode clickable popover ----------
+  // ---------- v6.7: Storage & SSD Mode clickable popover ----------
   var lastStatusForPop = null;
   function ctTime(ts) {
     if (!ts) return 'none yet';
@@ -1827,7 +1886,7 @@
   }
 
 
-  // ---------- v6.6: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
+  // ---------- v6.7: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
   var liveRules = [];
   var lrLoadedAt = 0;
   var lrTypeNames = { process: 'App / Process starts', folder: 'Watched folder changes', host: 'Outbound host connects' };
@@ -1909,7 +1968,7 @@
       if (r.type === 'process') hit = (cat === 'PROC' && act === 'STARTED' && dl.indexOf(ml) >= 0);
       else if (r.type === 'folder') hit = (cat === 'FILE' && dl.indexOf(ml) >= 0);
       else if (r.type === 'host') {
-        if (cat === 'NET' && act === 'CONNECT') {
+        if (cat === 'NET' && (act === 'CONNECT' || act === 'OPENED')) {
           var remote = dl;
           var arrow = dl.indexOf(' -> ');
           if (arrow >= 0) remote = dl.substring(arrow + 4);
@@ -1954,7 +2013,7 @@
   lrHelp();
   loadLiveRules(true);
 
-  // ---------- v6.6: Pause Feed / Resume + Jump to Latest ----------
+  // ---------- v6.7: Pause Feed / Resume + Jump to Latest ----------
   var feedPaused = false;
   var feedForceRender = false;
   var feedShownKeys = {};
@@ -2008,7 +2067,7 @@
     }
   }, { passive: true });
 
-  // ---- v6.6: Top Resource Hogs + Last 10 Minutes Live Timeline ----
+  // ---- v6.7: Top Resource Hogs + Last 10 Minutes Live Timeline ----
   var lastTopHogsAt = 0;
   var lastTimelineAt = 0;
   function filterByProcessName(procName) {
@@ -2059,25 +2118,31 @@
     $('tl10TotNet').textContent = String(tot.net || 0);
     $('tl10TotFile').textContent = String(tot.file || 0);
     $('tl10TotAlerts').textContent = String(tot.alerts || 0);
+    if ($('tl10TotDev')) $('tl10TotDev').textContent = String(tot.dev || 0);
+    if ($('tl10TotSvc')) $('tl10TotSvc').textContent = String(tot.svc || 0);
     var buckets = d.buckets || [];
     var maxTot = 1;
     buckets.forEach(function (b) { if (Number(b.total || 0) > maxTot) maxTot = Number(b.total || 0); });
     $('tl10Bars').innerHTML = buckets.map(function (b) {
       var total = Number(b.total || 0);
       var h = total > 0 ? Math.max(8, Math.round((total / maxTot) * 74)) : 3;
-      var sumParts = Number(b.proc || 0) + Number(b.net || 0) + Number(b.file || 0) + Number(b.alerts || 0);
+      var sumParts = Number(b.proc || 0) + Number(b.net || 0) + Number(b.file || 0) + Number(b.dev || 0) + Number(b.svc || 0) + Number(b.alerts || 0);
       var denom = Math.max(1, sumParts);
       var hProc = sumParts > 0 ? Math.round((Number(b.proc || 0) / denom) * h) : 0;
       var hNet = sumParts > 0 ? Math.round((Number(b.net || 0) / denom) * h) : 0;
       var hFile = sumParts > 0 ? Math.round((Number(b.file || 0) / denom) * h) : 0;
-      var hAlert = sumParts > 0 ? Math.max(Number(b.alerts || 0) > 0 ? 3 : 0, h - hProc - hNet - hFile) : 0;
-      var tip = String(b.label || '') + ': ' + total + ' total (' + (b.proc || 0) + ' process, ' + (b.net || 0) + ' network, ' + (b.file || 0) + ' file, ' + (b.alerts || 0) + ' alerts)';
+      var hDev = sumParts > 0 ? Math.round((Number(b.dev || 0) / denom) * h) : 0;
+      var hSvc = sumParts > 0 ? Math.round((Number(b.svc || 0) / denom) * h) : 0;
+      var hAlert = sumParts > 0 ? Math.max(Number(b.alerts || 0) > 0 ? 3 : 0, h - hProc - hNet - hFile - hDev - hSvc) : 0;
+      var tip = String(b.label || '') + ': ' + total + ' total (' + (b.proc || 0) + ' process, ' + (b.net || 0) + ' network, ' + (b.file || 0) + ' file, ' + (b.dev || 0) + ' device, ' + (b.svc || 0) + ' service, ' + (b.alerts || 0) + ' alerts)';
       return '<div class="tl10-col" title="' + esc(tip) + '">' +
         '<div class="tl10-cnt">' + total + '</div>' +
         '<div class="tl10-stack" style="height:' + h + 'px">' +
           (hProc > 0 ? '<div class="tl10-seg proc" style="height:' + hProc + 'px"></div>' : '') +
           (hNet > 0 ? '<div class="tl10-seg net" style="height:' + hNet + 'px"></div>' : '') +
           (hFile > 0 ? '<div class="tl10-seg file" style="height:' + hFile + 'px"></div>' : '') +
+          (hDev > 0 ? '<div class="tl10-seg dev" style="height:' + hDev + 'px"></div>' : '') +
+          (hSvc > 0 ? '<div class="tl10-seg svc" style="height:' + hSvc + 'px"></div>' : '') +
           (hAlert > 0 ? '<div class="tl10-seg alert" style="height:' + hAlert + 'px"></div>' : '') +
         '</div>' +
         '<div class="tl10-lbl">' + esc(b.label || '') + '</div></div>';
@@ -2106,6 +2171,132 @@
       var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
     });
   });
+
+
+  // ---------- v6.7: Record Session debug bundle ----------
+  var recStart = null;       // ISO start time while recording
+  var recLast = null;        // { start, end } of the last finished session
+  var recTimer = null;
+  var recCountAt = 0;
+  var recCount = null;
+  function recIso(d) {
+    var off = -d.getTimezoneOffset();
+    var sign = off >= 0 ? '+' : '-';
+    off = Math.abs(off);
+    function z(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + sign + z(Math.floor(off / 60)) + ':' + z(off % 60);
+  }
+  function recElapsed(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    function z(n) { return (n < 10 ? '0' : '') + n; }
+    return (h > 0 ? h + ':' + z(m) : z(m)) + ':' + z(ss);
+  }
+  function recUrl(start, end, fmt) {
+    return '/api/session-bundle?start=' + encodeURIComponent(start) + '&end=' + encodeURIComponent(end) + '&format=' + fmt;
+  }
+  function recSave() {
+    try {
+      if (recStart) localStorage.setItem('syswatchRecStart', recStart);
+      else localStorage.removeItem('syswatchRecStart');
+    } catch (err) { }
+  }
+  function recTick() {
+    if (!recStart) return;
+    var st = $('recordStatus');
+    var el = recElapsed(Date.now() - new Date(recStart).getTime());
+    st.className = 'recstatus';
+    st.innerHTML = '<span class="recdot"></span>Recording ' + el + (recCount !== null ? ' &middot; ' + recCount + ' events so far' : '');
+    if (Date.now() - recCountAt > 5000) {
+      recCountAt = Date.now();
+      fetch(recUrl(recStart, recIso(new Date()), 'jsonl'), { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+        var n = r.headers.get('X-SysWatch-Session-Events');
+        if (n !== null && recStart) { recCount = Number(n); }
+      }).catch(function () { });
+    }
+  }
+  function recRenderIdle() {
+    var btn = $('recordBtn');
+    btn.classList.remove('recording');
+    btn.textContent = 'Record Session';
+    var st = $('recordStatus');
+    if (recLast) {
+      st.className = 'recstatus done';
+      st.textContent = 'Last session saved (' + recElapsed(new Date(recLast.end).getTime() - new Date(recLast.start).getTime()) + (recLast.count !== null && recLast.count !== undefined ? ', ' + recLast.count + ' events' : '') + '). Download again:';
+      $('recordJsonl').hidden = false; $('recordCsv').hidden = false;
+      $('recordZip').hidden = false;
+    } else {
+      st.className = 'recstatus'; st.textContent = '';
+      $('recordJsonl').hidden = true; $('recordCsv').hidden = true;
+      $('recordZip').hidden = true;
+    }
+  }
+  function recDownload(start, end, fmt) {
+    return fetch(recUrl(start, end, fmt), { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      var name = 'syswatch-session.' + fmt;
+      var cd = r.headers.get('Content-Disposition') || '';
+      var mm = /filename="?([^";]+)"?/.exec(cd);
+      if (mm) name = mm[1];
+      var n = r.headers.get('X-SysWatch-Session-Events');
+      return r.blob().then(function (blob) { return { blob: blob, name: name, count: n }; });
+    }).then(function (res) {
+      var u = URL.createObjectURL(res.blob);
+      var a = document.createElement('a');
+      a.href = u; a.download = res.name;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(u); }, 500);
+      return res;
+    });
+  }
+  function recStartNow() {
+    recStart = recIso(new Date());
+    recCount = null; recCountAt = 0;
+    recSave();
+    $('recordBtn').classList.add('recording');
+    $('recordBtn').textContent = 'Stop & Download Bundle';
+    $('recordJsonl').hidden = true; $('recordCsv').hidden = true; $('recordZip').hidden = true;
+    if (recTimer) clearInterval(recTimer);
+    recTimer = setInterval(recTick, 1000);
+    recTick();
+    toast('Recording started. Every event from now on is captured until you click Stop & Download Bundle.');
+  }
+  function recStopNow() {
+    if (!recStart) return;
+    var start = recStart;
+    var end = recIso(new Date());
+    recStart = null;
+    recSave();
+    if (recTimer) { clearInterval(recTimer); recTimer = null; }
+    $('recordStatus').textContent = 'Preparing the session bundle...';
+    recDownload(start, end, 'zip').then(function (res) {
+      recLast = { start: start, end: end, count: res.count !== null ? Number(res.count) : null };
+      recRenderIdle();
+      toast('Session bundle downloaded: ' + res.name + (res.count !== null ? ' (' + res.count + ' events)' : '') + '.');
+    }).catch(function () {
+      recLast = { start: start, end: end, count: null };
+      recRenderIdle();
+      toast('Could not download the session bundle. Is viewer.ps1 running?', true);
+    });
+  }
+  if ($('recordBtn')) {
+    try { recStart = localStorage.getItem('syswatchRecStart') || null; } catch (err) { recStart = null; }
+    if (recStart && isNaN(new Date(recStart).getTime())) recStart = null;
+    if (recStart) {
+      $('recordBtn').classList.add('recording');
+      $('recordBtn').textContent = 'Stop & Download Bundle';
+      recTimer = setInterval(recTick, 1000);
+      recTick();
+    } else {
+      recRenderIdle();
+    }
+    $('recordBtn').addEventListener('click', function () {
+      if (recStart) recStopNow(); else recStartNow();
+    });
+    $('recordZip').addEventListener('click', function (ev) { ev.preventDefault(); if (recLast) recDownload(recLast.start, recLast.end, 'zip').catch(function () { toast('Could not download the session ZIP.', true); }); });
+    $('recordJsonl').addEventListener('click', function (ev) { ev.preventDefault(); if (recLast) recDownload(recLast.start, recLast.end, 'jsonl').catch(function () { toast('Could not download the session JSONL.', true); }); });
+    $('recordCsv').addEventListener('click', function (ev) { ev.preventDefault(); if (recLast) recDownload(recLast.start, recLast.end, 'csv').catch(function () { toast('Could not download the session CSV.', true); }); });
+  }
 
   applyDebugUi();
   load();

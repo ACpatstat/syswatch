@@ -199,15 +199,15 @@ $script:StopFlagFile = $null
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v6.6'
+$script:Version = 'v6.7'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
     'FILE' = $true; 'PROC' = $true; 'NET' = $true
     'SVC'  = $true; 'REG'  = $true; 'EVT' = $true
-    'SYS'  = $true
+    'SYS'  = $true; 'DEV'  = $true
 }
-$script:Tags = @('FILE', 'PROC', 'NET', 'SVC', 'REG', 'EVT', 'SYS')
+$script:Tags = @('FILE', 'PROC', 'NET', 'SVC', 'REG', 'EVT', 'SYS', 'DEV')
 
 $script:Paused      = $false     # hotkey P
 $script:Quit        = $false     # hotkey Q
@@ -292,6 +292,7 @@ function Get-CategoryColor {
         'PROC' { return 'Green' }
         'NET'  { return 'Magenta' }
         'SVC'  { return 'Yellow' }
+        'DEV'  { return 'Cyan' }
         'REG'  { return 'Red' }
         'SYS'  {
             if ($Action -like '*-CRIT') { return 'Red' }
@@ -317,6 +318,11 @@ function Get-ActionColor {
         'CREATED'  { return 'Green' }
         'STARTED'  { return 'Green' }
         'CONNECT'  { return 'Green' }
+        'OPENED'   { return 'Green' }
+        'CONNECTED' { return 'Green' }
+        'DISCONNECTED' { return 'Red' }
+        'STATUS'   { return 'Yellow' }
+        'STATE_CHANGE' { return 'Yellow' }
         'LISTEN'   { return 'Green' }
         'MODIFIED' { return 'Yellow' }
         'RENAMED'  { return 'Cyan' }
@@ -474,7 +480,7 @@ function Test-WatchRules {
             if ($Tag -ne 'FILE') { continue }
             $what = 'something changed in the watched folder "' + $rule.Match + '"'
         } elseif ($rule.Type -eq 'host') {
-            if ($Tag -ne 'NET' -or $Action -ne 'CONNECT') { continue }
+            if ($Tag -ne 'NET' -or ($Action -ne 'CONNECT' -and $Action -ne 'OPENED')) { continue }
             $what = 'a program connected to the outbound host "' + $rule.Match + '"'
         } else { continue }
         $hay = $detLower
@@ -983,7 +989,7 @@ function Format-Process {
     return $text
 }
 
-# v6.6: per-PID parent + sanitized command-line cache (queried only for newly started PIDs).
+# v6.6/v6.7: per-PID parent + sanitized command-line cache (queried only for newly started PIDs).
 $script:ProcMetaCache = @{}
 
 function Sanitize-CommandLine {
@@ -1153,10 +1159,59 @@ function Get-NetworkSnapshot {
 function Format-Connection {
     param($Conn)
     $name = Get-ProcessNameById $Conn.ProcId
+    # v6.7: include the owning PID in the detail text.
+    $who = $name + ' (PID ' + $Conn.ProcId + ')'
     if ($Conn.State -eq 'Listen' -or $Conn.State -eq 'LISTENING') {
-        return $name + '  listening on ' + $Conn.Local
+        return $who + '  listening on ' + $Conn.Local
     }
-    return $name + '  ' + $Conn.Local + ' -> ' + $Conn.Remote + '  (' + $Conn.State + ')'
+    return $who + '  ' + $Conn.Local + ' -> ' + $Conn.Remote + '  (' + $Conn.State + ')'
+}
+
+# v6.7: split "addr:port" or "[ipv6]:port" into address and port.
+function Split-EndpointParts {
+    param([string]$Endpoint)
+    $addr = ''
+    $port = ''
+    if ($Endpoint) {
+        $ep = $Endpoint.Trim()
+        if ($ep.StartsWith('[')) {
+            $close = $ep.IndexOf(']')
+            if ($close -gt 0) {
+                $addr = $ep.Substring(1, $close - 1)
+                if ($ep.Length -gt $close + 2) { $port = $ep.Substring($close + 2) }
+            } else { $addr = $ep }
+        } else {
+            $colon = $ep.LastIndexOf(':')
+            if ($colon -gt 0 -and $ep.IndexOf(':') -eq $colon) {
+                $addr = $ep.Substring(0, $colon)
+                $port = $ep.Substring($colon + 1)
+            } else { $addr = $ep }
+        }
+    }
+    return @{ addr = $addr; port = $port }
+}
+
+# v6.7: structured NET fields (owning process + PID, local and remote endpoints).
+function Build-NetworkExtra {
+    param($Conn)
+    $ex = @{}
+    $ex['pid'] = [int]$Conn.ProcId
+    $ex['process_name'] = [string](Get-ProcessNameById $Conn.ProcId)
+    $l = Split-EndpointParts $Conn.Local
+    $ex['local_endpoint'] = [string]$Conn.Local
+    if ($l.addr) { $ex['local_addr'] = [string]$l.addr }
+    $lp = 0
+    if ($l.port -and [int]::TryParse([string]$l.port, [ref]$lp)) { $ex['local_port'] = $lp }
+    $isListen = ($Conn.State -eq 'Listen' -or $Conn.State -eq 'LISTENING')
+    if (-not $isListen -and $Conn.Remote) {
+        $r = Split-EndpointParts $Conn.Remote
+        $ex['remote_endpoint'] = [string]$Conn.Remote
+        if ($r.addr) { $ex['remote_addr'] = [string]$r.addr }
+        $rp = 0
+        if ($r.port -and [int]::TryParse([string]$r.port, [ref]$rp)) { $ex['remote_port'] = $rp }
+    }
+    if ($Conn.State) { $ex['connection_state'] = [string]$Conn.State }
+    return $ex
 }
 
 function Compare-Network {
@@ -1164,14 +1219,15 @@ function Compare-Network {
     if ($null -eq $Old -or $null -eq $New) { return }
     foreach ($key in $New.Keys) {
         if (-not $Old.ContainsKey($key)) {
-            $action = 'CONNECT'
+            # v6.7: a new established connection is logged as OPENED (was CONNECT before v6.7).
+            $action = 'OPENED'
             if ($New[$key].State -eq 'Listen' -or $New[$key].State -eq 'LISTENING') { $action = 'LISTEN' }
-            Write-Event 'NET' $action (Format-Connection $New[$key])
+            Write-Event 'NET' $action (Format-Connection $New[$key]) -Extra (Build-NetworkExtra $New[$key])
         }
     }
     foreach ($key in $Old.Keys) {
         if (-not $New.ContainsKey($key)) {
-            Write-Event 'NET' 'CLOSED' (Format-Connection $Old[$key])
+            Write-Event 'NET' 'CLOSED' (Format-Connection $Old[$key]) -Extra (Build-NetworkExtra $Old[$key])
         }
     }
 }
@@ -1191,19 +1247,149 @@ function Get-ServiceSnapshot {
     return $snap
 }
 
+# v6.7: structured SVC fields + clear STARTED / STOPPED / STATE_CHANGE actions.
+function Build-ServiceExtra {
+    param($Svc, [string]$Prev, [string]$Now)
+    $ex = @{}
+    $ex['service_name'] = [string]$Svc.Name
+    if ($Svc.Display) { $ex['display_name'] = [string]$Svc.Display }
+    if ($Prev) { $ex['previous_state'] = $Prev }
+    if ($Now) { $ex['new_state'] = $Now }
+    return $ex
+}
+
 function Compare-Services {
     param($Old, $New)
     foreach ($name in $New.Keys) {
         $cur = $New[$name]
         if (-not $Old.ContainsKey($name)) {
-            Write-Event 'SVC' 'SVC-CHG' ($cur.Display + '  installed (' + $cur.Status + ')')
+            Write-Event 'SVC' 'STATE_CHANGE' ($cur.Display + '  installed (' + $cur.Status + ')') -Extra (Build-ServiceExtra $cur '' ([string]$cur.Status))
         } elseif ($Old[$name].Status -ne $cur.Status) {
-            Write-Event 'SVC' 'SVC-CHG' ($cur.Display + '  ' + $Old[$name].Status + ' -> ' + $cur.Status)
+            $prev = [string]$Old[$name].Status
+            $now = [string]$cur.Status
+            $action = 'STATE_CHANGE'
+            if ($now -eq 'Running') { $action = 'STARTED' }
+            elseif ($now -eq 'Stopped') { $action = 'STOPPED' }
+            Write-Event 'SVC' $action ($cur.Display + '  ' + $prev + ' -> ' + $now) -Extra (Build-ServiceExtra $cur $prev $now)
         }
     }
     foreach ($name in $Old.Keys) {
         if (-not $New.ContainsKey($name)) {
-            Write-Event 'SVC' 'SVC-CHG' ($Old[$name].Display + '  removed')
+            Write-Event 'SVC' 'STATE_CHANGE' ($Old[$name].Display + '  removed') -Extra (Build-ServiceExtra $Old[$name] ([string]$Old[$name].Status) 'Removed')
+        }
+    }
+}
+
+# =====================================================================
+#  4b. USB & DEVICES (plug / unplug)  (new in v6.7)
+# =====================================================================
+#
+#  Every ~4 seconds, take a snapshot of the present USB, monitor, HID,
+#  audio, Bluetooth, media, disk, network and port devices (one filtered
+#  CIM query, about 0.4 s) and compare it with the previous snapshot.
+#  A device that appears  -> [DEV] CONNECTED
+#  A device that vanishes -> [DEV] DISCONNECTED
+#  A device whose status changes while present -> [DEV] STATUS
+#  To avoid false alarms, a vanished device is only reported after it has
+#  been missing from 2 snapshots in a row (about 4-8 seconds).
+
+$script:DevBroken      = $false
+$script:DevIntervalSec = 4
+$script:LastDevCheck   = $null
+$script:DevMissing     = @{}     # instance id -> snapshots missed so far
+$script:DevFilter      = "Present=TRUE AND (PNPClass='USB' OR PNPClass='USBDevice' OR PNPClass='Monitor' OR PNPClass='Display' OR PNPClass='HIDClass' OR PNPClass='Keyboard' OR PNPClass='Mouse' OR PNPClass='MEDIA' OR PNPClass='AudioEndpoint' OR PNPClass='Bluetooth' OR PNPClass='DiskDrive' OR PNPClass='Net' OR PNPClass='Camera' OR PNPClass='Image' OR PNPClass='WPD' OR PNPClass='Ports' OR PNPClass='Modem' OR PNPClass='Printer' OR PNPClass='SmartCardReader' OR PNPClass='Biometric' OR PNPClass='Sensor' OR PNPClass='AndroidUsbDeviceClass' OR PNPClass='WCEUSBS')"
+
+# Friendly device kind for plain-English text.
+function Get-DeviceKind {
+    param([string]$Class, [string]$InstanceId)
+    $c = ''
+    if ($Class) { $c = $Class.Trim() }
+    switch ($c) {
+        'Monitor'     { return 'Monitor' }
+        'Display'     { return 'Display adapter' }
+        'USB'         { return 'USB' }
+        'USBDevice'   { return 'USB' }
+        'AndroidUsbDeviceClass' { return 'USB' }
+        'WCEUSBS'     { return 'USB' }
+        'HIDClass'    { return 'HID (input)' }
+        'Keyboard'    { return 'Keyboard' }
+        'Mouse'       { return 'Mouse' }
+        'MEDIA'       { return 'Audio' }
+        'AudioEndpoint' { return 'Audio' }
+        'Bluetooth'   { return 'Bluetooth' }
+        'DiskDrive'   { return 'Disk drive' }
+        'Net'         { return 'Network adapter' }
+        'Camera'      { return 'Camera' }
+        'Image'       { return 'Camera or scanner' }
+        'WPD'         { return 'Portable device' }
+        'Ports'       { return 'Serial/COM port' }
+        'Printer'     { return 'Printer' }
+    }
+    if ($InstanceId -and $InstanceId.ToUpperInvariant().StartsWith('USB')) { return 'USB' }
+    if ($c) { return $c }
+    return 'Device'
+}
+
+# Snapshot: instance id -> device info. Returns $null if device info is unavailable.
+function Get-DeviceSnapshot {
+    if ($script:DevBroken) { return $null }
+    $snap = @{}
+    try {
+        $devs = @(Get-CimInstance -ClassName Win32_PnPEntity -Filter $script:DevFilter -Property Name, PNPClass, PNPDeviceID, Status, Present -ErrorAction Stop)
+        foreach ($d in $devs) {
+            $id = [string]$d.PNPDeviceID
+            if (-not $id) { continue }
+            $name = [string]$d.Name
+            if (-not $name) { $name = $id }
+            $snap[$id] = [pscustomobject]@{
+                Name = $name; Class = [string]$d.PNPClass; Id = $id; Status = [string]$d.Status
+            }
+        }
+        return $snap
+    } catch {
+        $script:DevBroken = $true
+        Add-RecentError 'DEV' ('Device monitoring unavailable: ' + $_.Exception.Message)
+        Write-Notice 'USB / device monitoring unavailable on this system - continuing without it.' 'Red'
+        return $null
+    }
+}
+
+function Write-DeviceEvent {
+    param($Dev, [string]$Action, [string]$PrevStatus)
+    $kind = Get-DeviceKind $Dev.Class $Dev.Id
+    $cls = [string]$Dev.Class
+    if (-not $cls) { $cls = 'Unknown' }
+    $detail = $kind + ': ' + $Dev.Name + '  [' + $cls + ']  ' + $Dev.Id
+    if ($Action -eq 'STATUS') { $detail += '  (' + $PrevStatus + ' -> ' + $Dev.Status + ')' }
+    $extra = @{ device_name = [string]$Dev.Name; device_class = $cls; device_kind = $kind; instance_id = [string]$Dev.Id }
+    if ($Dev.Status) { $extra['device_status'] = [string]$Dev.Status }
+    if ($Action -eq 'STATUS' -and $PrevStatus) { $extra['previous_status'] = [string]$PrevStatus }
+    Write-Event 'DEV' $Action $detail -Extra $extra
+}
+
+function Compare-Devices {
+    param($Old, $New)
+    if ($null -eq $Old -or $null -eq $New) { return }
+    foreach ($id in $New.Keys) {
+        if ($script:DevMissing.ContainsKey($id)) { $script:DevMissing.Remove($id) }
+        if (-not $Old.ContainsKey($id)) {
+            Write-DeviceEvent $New[$id] 'CONNECTED' ''
+        } elseif ($Old[$id].Status -ne $New[$id].Status) {
+            Write-DeviceEvent $New[$id] 'STATUS' ([string]$Old[$id].Status)
+        }
+    }
+    foreach ($id in @($Old.Keys)) {
+        if ($New.ContainsKey($id)) { continue }
+        $missed = 1
+        if ($script:DevMissing.ContainsKey($id)) { $missed = [int]$script:DevMissing[$id] + 1 }
+        if ($missed -ge 2) {
+            Write-DeviceEvent $Old[$id] 'DISCONNECTED' ''
+            $script:DevMissing.Remove($id)
+            $Old.Remove($id)
+        } else {
+            $script:DevMissing[$id] = $missed
+            # Keep it in the baseline until the second miss confirms it is gone.
+            $New[$id] = $Old[$id]
         }
     }
 }
@@ -1905,6 +2091,27 @@ function Export-Alerts {
 #  English, what just happened. Beginners can read the "plain_english"
 #  column in the daily logs and in the web dashboard.
 
+# v6.7: plain-English NET sentence, e.g. "chrome (PID 1234) opened a connection to 1.2.3.4:443".
+function Get-NetPlainEnglish {
+    param([string]$Detail, [string]$Action)
+    $d = $Detail
+    $m = [regex]::Match($d, '^(.*?)\s+(\S+)\s+->\s+(\S+)')
+    if ($m.Success) {
+        $who = $m.Groups[1].Value.Trim()
+        $remote = $m.Groups[3].Value.Trim()
+        if ($Action -eq 'CLOSED') { return $who + ' closed a connection to ' + $remote }
+        return $who + ' opened a connection to ' + $remote
+    }
+    $m = [regex]::Match($d, '^(.*?)\s+listening on\s+(\S+)')
+    if ($m.Success) {
+        $who = $m.Groups[1].Value.Trim()
+        if ($Action -eq 'CLOSED') { return $who + ' stopped listening on ' + $m.Groups[2].Value.Trim() }
+        return $who + ' is listening on ' + $m.Groups[2].Value.Trim()
+    }
+    if ($Action -eq 'CLOSED') { return 'A network connection was closed or stopped listening: ' + $d }
+    return 'A program opened a network connection to another computer or website: ' + $d
+}
+
 function Get-PlainEnglishExplanation {
     param(
         [string]$Category,
@@ -1938,15 +2145,35 @@ function Get-PlainEnglishExplanation {
         'NET' {
             switch ($act) {
                 'CONNECT' { return 'A program opened a network connection to another computer or website: ' + $d }
+                'OPENED'  { return (Get-NetPlainEnglish $d 'OPENED') }
                 'LISTEN'  { return 'A program started waiting for incoming network connections (it is listening on a port): ' + $d }
-                'CLOSED'  { return 'A network connection was closed or stopped listening: ' + $d }
+                'CLOSED'  { return (Get-NetPlainEnglish $d 'CLOSED') }
             }
             return 'A network connection changed (' + $act + '): ' + $d
         }
         'SVC' {
             if ($d -match '\binstalled\b') { return 'A new Windows service (a background program) was installed: ' + $d }
             if ($d -match '\bremoved\b')   { return 'A Windows service (a background program) was removed: ' + $d }
+            if ($act -eq 'STARTED') { return 'A Windows service (a background program) started: ' + $d }
+            if ($act -eq 'STOPPED') { return 'A Windows service (a background program) stopped: ' + $d }
             return 'A Windows service (a background program) changed its status: ' + $d
+        }
+        'DEV' {
+            $kind = 'Device'
+            $nm = $d
+            $m = [regex]::Match($d, '^(.*?):\s+(.*?)\s+\[')
+            if ($m.Success) { $kind = $m.Groups[1].Value; $nm = $m.Groups[2].Value }
+            $label = $kind + ' device'
+            if ($kind -eq 'Monitor') { $label = 'Monitor' }
+            elseif ($kind -eq 'USB') { $label = 'USB device' }
+            elseif ($kind -eq 'Device') { $label = 'Device' }
+            if ($act -eq 'CONNECTED') { return $label + ' connected: ' + $nm + ' (' + $kind + ')' }
+            if ($act -eq 'DISCONNECTED') {
+                if ($kind -eq 'Monitor') { return 'Monitor or USB device disconnected: ' + $nm + ' (Monitor)' }
+                return $label + ' disconnected: ' + $nm + ' (' + $kind + ')'
+            }
+            if ($act -eq 'STATUS') { return $label + ' changed status: ' + $d }
+            return 'A device changed (' + $act + '): ' + $d
         }
         'REG' {
             switch ($act) {
@@ -2005,6 +2232,7 @@ function Get-EventSeverity {
     }
     if ($Tag -eq 'FILE' -and $Action -eq 'DELETED') { return 'notice' }
     if ($Tag -eq 'NET' -and $Action -eq 'LISTEN') { return 'notice' }
+    if ($Tag -eq 'DEV' -and $Action -eq 'DISCONNECTED') { return 'notice' }
     return 'info'
 }
 
@@ -2305,6 +2533,15 @@ function Write-DailyLog {
             if ($Extra.Contains('parent_pid') -and $null -ne $Extra['parent_pid']) { $rec['parent_pid'] = [int]$Extra['parent_pid'] }
             if ($Extra.Contains('parent_name') -and $Extra['parent_name']) { $rec['parent_name'] = [string]$Extra['parent_name'] }
             if ($Extra.Contains('command_line') -and $Extra['command_line']) { $rec['command_line'] = [string]$Extra['command_line'] }
+            # v6.7: structured NET / DEV / SVC fields.
+            foreach ($nk in @('pid', 'local_port', 'remote_port')) {
+                if ($Extra.Contains($nk) -and $null -ne $Extra[$nk]) { $rec[$nk] = [int]$Extra[$nk] }
+            }
+            foreach ($sk in @('process_name', 'local_addr', 'remote_addr', 'local_endpoint', 'remote_endpoint', 'connection_state',
+                              'device_name', 'device_class', 'device_kind', 'instance_id', 'device_status', 'previous_status',
+                              'service_name', 'display_name', 'previous_state', 'new_state')) {
+                if ($Extra.Contains($sk) -and $null -ne $Extra[$sk] -and [string]$Extra[$sk] -ne '') { $rec[$sk] = [string]$Extra[$sk] }
+            }
         }
         $obj = [pscustomobject]$rec
         $line = ConvertTo-Json -InputObject $obj -Depth 3 -Compress
@@ -2955,6 +3192,9 @@ try {
     try { $prevNet = Get-NetworkSnapshot } catch { Write-Notice ("Network snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'NET' ("Network snapshot failed: " + $_.Exception.Message) }
     $prevSvc = @{}
     try { $prevSvc = Get-ServiceSnapshot } catch { Write-Notice ("Service snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'SVC' ("Service snapshot failed: " + $_.Exception.Message) }
+    # v6.7: baseline of present USB / monitor / HID / audio / Bluetooth / disk / network devices.
+    $prevDev = $null
+    try { $prevDev = Get-DeviceSnapshot; $script:LastDevCheck = Get-Date } catch { Write-Notice ("Device snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'DEV' ("Device snapshot failed: " + $_.Exception.Message) }
     $prevReg = $null
     try { $prevReg = Get-StartupSnapshot } catch { Write-Notice ("Startup snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'REG' ("Startup snapshot failed: " + $_.Exception.Message) }
     try { Initialize-EventLogs } catch {
@@ -2965,7 +3205,9 @@ try {
 
     $regCount = 0
     if ($null -ne $prevReg) { $regCount = $prevReg.Count }
-    Write-Notice ('Watching. ' + $prevProc.Count + ' processes, ' + $prevSvc.Count + ' services, ' +
+    $devCount = 0
+    if ($null -ne $prevDev) { $devCount = $prevDev.Count }
+    Write-Notice ('Watching. ' + $prevProc.Count + ' processes, ' + $prevSvc.Count + ' services, ' + $devCount + ' devices, ' +
                   $regCount + ' startup entries. Press H for help, Q to quit.')
     if ($script:Keyword) { Write-Notice ('Keyword filter: "' + $script:Keyword + '"') }
 
@@ -3022,6 +3264,18 @@ try {
                 $prevSvc = $newSvc
             } catch { Write-Notice ("Service check failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'SVC' ("Service check failed: " + $_.Exception.Message) }
             $script:PollBreakdown.svc = [math]::Round($partTimer.Elapsed.TotalMilliseconds, 1)
+
+            # v6.7: USB & device plug/unplug check about every 4 seconds.
+            try {
+                if ($null -eq $script:LastDevCheck -or ((Get-Date) - $script:LastDevCheck).TotalSeconds -ge $script:DevIntervalSec) {
+                    $script:LastDevCheck = Get-Date
+                    $newDev = Get-DeviceSnapshot
+                    if ($null -ne $newDev -and -not ($newDev.Count -eq 0 -and $null -ne $prevDev -and $prevDev.Count -gt 5)) {
+                        if ($null -ne $prevDev) { Compare-Devices $prevDev $newDev }
+                        $prevDev = $newDev
+                    }
+                }
+            } catch { Write-Notice ("Device check failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'DEV' ("Device check failed: " + $_.Exception.Message) }
 
             $partTimer.Restart()
 
