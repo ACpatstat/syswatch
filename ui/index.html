@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v6.8 - Live Log Dashboard</title>
+<title>SysWatch v6.9 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -203,7 +203,7 @@
   button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
   button.mbadge.na { color: var(--muted); }
   button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
-  /* ---- v6.8: prominent quick-filter pills + live feed search ---- */
+  /* ---- v6.9: prominent quick-filter pills + live feed search ---- */
   .quickfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .quickfilters .qlabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
   .quickpill { border-radius: 999px; padding: 9px 20px; font-weight: bold; font-size: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
@@ -213,7 +213,7 @@
   .quickpill[data-quick="ALERTS"] { color: var(--crit); }
   .quickpill[data-quick="DEV"] { color: var(--dev); }
   .quickpill[data-quick="SVC"] { color: var(--svc); }
-  /* ---- v6.8: Devices stream + Record Session ---- */
+  /* ---- v6.9: Devices stream + Record Session ---- */
   .cat[data-cat="DEV"] { color: var(--dev); }
   .b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
   .badge.b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
@@ -230,7 +230,7 @@
   .quickpill.active { background: #14302a; color: #ffffff; outline: 3px solid var(--accent); border-color: var(--accent); }
   #quickSearch { flex: 1 1 260px; min-width: 180px; font-size: 15px; padding: 9px 12px; }
   button.quickclear { padding: 8px 14px; font-weight: bold; }
-  /* ---- v6.8: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
+  /* ---- v6.9: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
   .ssdbadge {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
     font-size: 12px; background: #0e2618; color: #c9f5dc; border: 1px solid #1f7a55; white-space: nowrap;
@@ -239,7 +239,7 @@
   .ssdbadge .ssdmode { color: var(--accent); font-weight: bold; }
   .ssdbadge.warn { background: #2a2408; border-color: #6b5a12; }
   .ssdbadge.high { background: #2e1012; border-color: #7a2a2e; }
-  /* ---- v6.8: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
+  /* ---- v6.9: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
   .recent5 { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; }
   .recent5 .rlabel { font-weight: bold; color: var(--accent); font-size: 14px; white-space: nowrap; }
   .recent5 .ritem { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
@@ -297,7 +297,7 @@
   details.iraw pre { white-space: pre-wrap; word-break: break-all; color: #c3d1dd; font-size: 12px; margin: 8px 0 2px; }
   .inspector-nav { color: var(--muted); font-size: 12px; margin-top: 12px; }
 
-  /* ---- v6.8: Live Watch Rules + Pause Feed / Jump to Latest ---- */
+  /* ---- v6.9: Live Watch Rules + Pause Feed / Jump to Latest ---- */
   .liverules { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
   .liverules h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
   .lrtemplates { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
@@ -325,7 +325,7 @@
   .rtag.hit { background: #4a3608; color: #ffe9b0; border-color: #a8841c; }
   .rreason { color: #ffd27a; font-size: 12px; margin-top: 2px; }
 
-  /* ---- v6.8: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
+  /* ---- v6.9: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
   .v66grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; margin: 0 0 14px; }
   .v66card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .v66head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
@@ -359,7 +359,7 @@
   .tl10-leg:hover { border-color: var(--accent); color: #ffffff; }
   .tl10-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
-  /* ---- v6.8: Watched Folders, Power events, Daily Log Digest ---- */
+  /* ---- v6.9: Watched Folders, Power events, Daily Log Digest ---- */
   .quickpill[data-quick="PWR"] { color: #fbbf24; }
   .cat[data-cat="PWR"] { color: #fbbf24; }
   .b-PWR, .badge.b-PWR { color: #fbbf24; border-color: #78590f; background: #2a2108; }
@@ -384,12 +384,36 @@
   .ddcats { display: flex; flex-wrap: wrap; gap: 6px; }
   .ddcat { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; background: var(--panel2); }
   .ddstorage { margin-top: 10px; color: var(--muted); font-size: 13px; }
+  /* ---- v6.9: Time Range picker, multi-select categories, Saved Views, SPIKE badge ---- */
+  .trbar, .svpanel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
+  .trpill, .msp { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: #d6e2ec; cursor: pointer; }
+  .trpill.active, .msp.active { border-color: var(--accent); background: #0f2f3b; color: #7fe3ff; font-weight: bold; }
+  .msp.active::before { content: "[x] "; }
+  .msp::before { content: "[ ] "; color: var(--muted); }
+  .trcustom { display: none; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .trcustom.show { display: inline-flex; }
+  .trcustom input { padding: 4px 6px; }
+  .trcustom button, .svpanel button { font-size: 13px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: #d6e2ec; cursor: pointer; }
+  .trstate { color: var(--muted); font-size: 12px; }
+  .trstate.hist { color: #fbbf24; }
+  .svpanel { flex-direction: column; align-items: stretch; }
+  .svhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .svhead input { padding: 6px 8px; min-width: 240px; }
+  .svlist { list-style: none; padding: 0; margin: 6px 0 0; }
+  .svlist li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 6px; background: var(--panel); }
+  .svlist .svname { font-weight: bold; color: #e6eef5; }
+  .svlist .svsum { color: var(--muted); font-size: 12px; }
+  .svlist .svbtns { margin-left: auto; display: flex; gap: 6px; }
+  .svmsg { color: var(--muted); font-size: 12px; }
+  .spiketag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: bold; color: #1a1200; background: #fbbf24; }
+  tr.evrow.spike td { background: rgba(251, 191, 36, .10); }
+  tr.evrow.spike td:first-child { box-shadow: inset 4px 0 0 #fbbf24; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v6.8 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v6.9 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -619,6 +643,41 @@
     </span>
   </section>
 
+  <section class="trbar" id="timeRangeBar" aria-label="Time range and multi-select event types">
+    <span class="qlabel">Time range</span>
+    <button type="button" class="trpill active" data-range="live" title="Live feed of today (default)">Live (today)</button>
+    <button type="button" class="trpill" data-range="15m" title="Events from the last 15 minutes">Last 15 min</button>
+    <button type="button" class="trpill" data-range="1h" title="Events from the last hour">Last hour</button>
+    <button type="button" class="trpill" data-range="today" title="All events since midnight today">Today</button>
+    <button type="button" class="trpill" data-range="yesterday" title="All events from yesterday (live updates pause while you look at the past)">Yesterday</button>
+    <button type="button" class="trpill" data-range="custom" title="Pick your own start and end time">Custom start/end</button>
+    <span class="trcustom" id="trCustom">
+      <label>From <input type="datetime-local" id="trSince" aria-label="Custom start time"></label>
+      <label>To <input type="datetime-local" id="trUntil" aria-label="Custom end time"></label>
+      <button type="button" id="trApply">Apply</button>
+    </span>
+    <span class="qlabel" style="margin-left:10px" title="Click more than one to combine event types">Event types (pick several)</span>
+    <button type="button" class="msp" data-ms="PROC" title="Programs starting and stopping">PROC</button>
+    <button type="button" class="msp" data-ms="NET" title="Network connections">NET</button>
+    <button type="button" class="msp" data-ms="FILE" title="File changes">FILE</button>
+    <button type="button" class="msp" data-ms="DEV" title="USB and device plug / unplug">DEV</button>
+    <button type="button" class="msp" data-ms="SVC" title="Windows services">SVC</button>
+    <button type="button" class="msp" data-ms="PWR" title="Power, sleep, wake, sign-in">PWR</button>
+    <button type="button" class="msp" data-ms="ALERTS" title="Alerts (including SPIKE alerts)">ALERTS</button>
+    <button type="button" class="quickclear" id="msClear" title="Clear the multi-select event types">Clear types</button>
+    <span class="trstate" id="trState"></span>
+  </section>
+
+  <section class="svpanel" id="savedViewsPanel" aria-label="Saved Views">
+    <div class="svhead">
+      <span class="qlabel">Saved Views</span>
+      <input id="svName" type="text" maxlength="60" placeholder="Name this view, e.g. USB activity today" aria-label="Name for the saved view">
+      <button type="button" id="svSave" title="Save the current time range, event types and search as a named view">Save current view</button>
+      <span class="svmsg" id="svMsg">Save a filter combination and reopen or export it with one click.</span>
+    </div>
+    <ul class="svlist" id="svList"></ul>
+  </section>
+
   <section class="filters">
     <button class="cat active" data-cat="ALL">ALL</button>
     <button class="cat" data-cat="FILE">FILE</button>
@@ -695,7 +754,7 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v6.8 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v6.9 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
 <div id="inspectorBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
 <aside id="eventInspector" class="inspector" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle" aria-hidden="true">
@@ -727,6 +786,8 @@
 <script>
 (function () {
   var state = { category: 'ALL', q: '', date: '', paused: false, followToday: true, debug: false };
+  // v6.9: time range + multi-select event types.
+  var tr = { range: 'live', since: '', until: '', multi: [], historical: false, force: false, lastHistAt: 0 };
   var lastData = null;        // last /api/events response
   var lastDayAll = null;      // whole selected day (for watchlist counts), { date, events }
   var dayAllLoading = false;
@@ -950,8 +1011,8 @@
     if (!data._keep) lastData = data;
     var events = data._keep ? (data.events || []) : viewEvents(data);
     if (!Array.isArray(events)) events = [events];
-    // v6.8: while the feed is paused, keep the visible rows (and inspector rows) frozen.
-    var fkey = state.category + '|' + state.q + '|' + state.date;
+    // v6.9: while the feed is paused, keep the visible rows (and inspector rows) frozen.
+    var fkey = state.category + '|' + state.q + '|' + state.date + '|' + tr.range + '|' + tr.since + '|' + tr.until + '|' + tr.multi.join(',');
     var skipFeed = feedPaused && !feedForceRender && fkey === feedFrozenFilter && currentEvents.length > 0;
     if (skipFeed) {
       var pn = 0;
@@ -980,10 +1041,10 @@
       var rr = ruleReasons(e);
       var rAlert = rr.some(function (x) { return x.alert; });
       var attn = (state.category === 'NEEDS');
-      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + (reasons.length ? ' watchhit' : '') + (rAlert ? ' rulealert' : (rr.length ? ' rulehit' : '')) + (attn ? ' attention' : '') + (inspectorKey && inspectorKey === key ? ' selected' : '') + '" data-idx="' + idx + '" tabindex="0" title="Click to open the Event Inspector" aria-label="Open the Event Inspector for this event">' +
+      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + (reasons.length ? ' watchhit' : '') + (rAlert ? ' rulealert' : (rr.length ? ' rulehit' : '')) + (String(e.action || '').toUpperCase() === 'SPIKE' ? ' spike' : '') + (attn ? ' attention' : '') + (inspectorKey && inspectorKey === key ? ' selected' : '') + '" data-idx="' + idx + '" tabindex="0" title="Click to open the Event Inspector" aria-label="Open the Event Inspector for this event">' +
         '<td class="time" title="' + esc(e.timestamp) + '">' + esc(fmtTime(e.timestamp)) + '</td>' +
         '<td><span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span>' + (reasons.length ? '<span class="wtag" title="' + esc(reasons.join(' ')) + '">WATCH</span>' : '') + rr.map(function (x) { return '<span class="rtag' + (x.alert ? '' : ' hit') + '" title="' + esc(x.text) + '">' + (x.alert ? 'RULE ALERT' : 'RULE') + '</span>'; }).join('') + '</td>' +
-        '<td><span class="a-badge">' + esc(e.action) + '</span><span class="sev ' + esc(sev) + '">' + esc(sev) + '</span></td>' +
+        '<td><span class="a-badge">' + esc(e.action) + '</span>' + (String(e.action || '').toUpperCase() === 'SPIKE' ? '<span class="spiketag" title="Spike alert: an unusual burst of activity">SPIKE</span>' : '') + '<span class="sev ' + esc(sev) + '">' + esc(sev) + '</span></td>' +
         '<td class="detail">' + esc(e.detail) + '</td>' +
         '<td class="plain">' + (attn ? '<span class="why">Why it matters:</span>' : '') + esc(e.plain_english) + reasons.map(function (r) { return '<div class="wreason">' + esc(r) + '</div>'; }).join('') + rr.map(function (x) { return '<div class="rreason">' + esc(x.text) + '</div>'; }).join('') + '</td>' +
         '</tr>';
@@ -1116,18 +1177,56 @@
     });
   }
 
+  // v6.9: query string for the active time range + multi-select types (empty when live + no multi).
+  function rangeParams() {
+    var p = '';
+    if (tr.range && tr.range !== 'live') {
+      p += '&range=' + encodeURIComponent(tr.range);
+      if (tr.range === 'custom') {
+        if (tr.since) p += '&since=' + encodeURIComponent(tr.since);
+        if (tr.until) p += '&until=' + encodeURIComponent(tr.until);
+      }
+    }
+    return p;
+  }
+  function effectiveCategory() {
+    if (tr.multi.length > 0) return tr.multi.join(',');
+    return state.category;
+  }
+  function rangeIsHistorical() {
+    if (tr.range === 'yesterday') return true;
+    if (tr.range === 'custom' && tr.until) {
+      var u = new Date(tr.until);
+      if (!isNaN(u.getTime()) && u.getTime() < Date.now() - 60000) return true;
+    }
+    if ((!tr.range || tr.range === 'live') && !state.followToday && state.date && state.date !== todayStr()) return true;
+    return false;
+  }
+
   function load() {
     if (state.paused) return;
     loadDebug();
-    var params = 'limit=300&category=' + encodeURIComponent(state.category === 'NEEDS' ? 'ALL' : state.category) +
+    var effCat = effectiveCategory();
+    var params = 'limit=300&category=' + encodeURIComponent(effCat === 'NEEDS' ? 'ALL' : effCat) +
       '&q=' + encodeURIComponent(state.q);
-    if (state.category === 'NEEDS') params += '&needs_attention=true&limit=700';
-    if (!state.followToday && state.date) params += '&date=' + encodeURIComponent(state.date);
+    if (effCat === 'NEEDS') params += '&needs_attention=true&limit=700';
+    var rp = rangeParams();
+    params += rp;
+    if (!rp && !state.followToday && state.date) params += '&date=' + encodeURIComponent(state.date);
+    // v6.9: when the range is in the past, do not keep re-reading it every 1.5 s (live append paused).
+    var hist = rangeIsHistorical();
+    var skipEvents = hist && !tr.force && lastData && (Date.now() - tr.lastHistAt) < 30000;
+    tr.force = false;
+    var evPromise = skipEvents ? Promise.resolve(null) : fetch('/api/events?' + params, { cache: 'no-store' }).then(function (r) { return r.json(); });
     Promise.all([
-      fetch('/api/events?' + params, { cache: 'no-store' }).then(function (r) { return r.json(); }),
+      evPromise,
       fetch('/api/status', { cache: 'no-store' }).then(function (r) { return r.json(); })
     ]).then(function (res) {
-      renderEvents(res[0]);
+      if (res[0]) {
+        if (hist) tr.lastHistAt = Date.now();
+        renderEvents(res[0]);
+      }
+      updateRangeState(hist, res[0]);
       renderStatus(res[1]);
       renderLogger(res[1]);
       renderDisk(res[1].disk_guard);
@@ -1178,7 +1277,7 @@
     var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
     if (state.debug && wasPaused) { state.paused = false; loadDebug(); state.paused = true; }
   });
-  // v6.8: clicking a row opens the Event Inspector (see below).
+  // v6.9: clicking a row opens the Event Inspector (see below).
 
   $('pauseBtn').addEventListener('click', function () {
     state.paused = !state.paused;
@@ -1189,7 +1288,7 @@
   });
 
 
-  // ---------- v6.8: quick-filter pills + live feed search ----------
+  // ---------- v6.9: quick-filter pills + live feed search ----------
   function syncQuickFilters() {
     Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-quick') === state.category);
@@ -1526,7 +1625,7 @@
   });
 
 
-  // ---------- v6.8: Plain-English Event Inspector ----------
+  // ---------- v6.9: Plain-English Event Inspector ----------
   var inspectorKey = '';        // event key of the row shown in the drawer
   var inspectorEvent = null;    // the event object shown in the drawer
   var inspectorReturnFocus = null;
@@ -1821,7 +1920,7 @@
     } else { fallback(); }
   });
 
-  // ---------- v6.8: Export Filtered (active quick filter + search) ----------
+  // ---------- v6.9: Export Filtered (active quick filter + search) ----------
   function filteredLabel() {
     var names = { ALL: 'All', PROC: 'Process', NET: 'Network', FILE: 'File', ALERTS: 'Alerts' };
     var c = state.category || 'ALL';
@@ -1851,9 +1950,11 @@
       toast('Exported ' + rows.length + ' filtered event' + (rows.length === 1 ? '' : 's') + ' (' + filteredLabel() + ') as ' + ext.toUpperCase() + '.');
       return;
     }
-    var url = '/api/export?format=' + ext + '&date=' + encodeURIComponent(date) +
-      '&category=' + encodeURIComponent(state.category || 'ALL') + '&q=' + encodeURIComponent(state.q || '') +
-      '&alerts_only=' + (state.category === 'ALERTS' ? '1' : '0');
+    var rp = rangeParams();
+    var effCat = effectiveCategory();
+    var url = '/api/export?format=' + ext + (rp ? '' : '&date=' + encodeURIComponent(date)) +
+      '&category=' + encodeURIComponent(effCat || 'ALL') + '&q=' + encodeURIComponent(state.q || '') +
+      '&alerts_only=' + (effCat === 'ALERTS' ? '1' : '0') + rp;
     fetch(url, { cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       var name = 'syswatch-filtered-' + date + '.' + ext;
@@ -1875,7 +1976,7 @@
   $('exportFilteredCsv').addEventListener('click', function () { exportFiltered('csv'); });
   $('exportFilteredJsonl').addEventListener('click', function () { exportFiltered('jsonl'); });
 
-  // ---------- v6.8: Storage & SSD Mode header badge ----------
+  // ---------- v6.9: Storage & SSD Mode header badge ----------
   function renderSsdBadge(s) {
     var el = $('ssdBadge');
     if (!el || !s) return;
@@ -1899,7 +2000,7 @@
       (ssd.status_interval_sec ? '; status.json is updated about every ' + ssd.status_interval_sec + ' seconds' : '') + '.';
   }
 
-  // ---------- v6.8: Last 5 Minutes live activity summary ----------
+  // ---------- v6.9: Last 5 Minutes live activity summary ----------
   function renderRecent5(s) {
     var r = s && s.recent_5min;
     if (!r) return;
@@ -1912,7 +2013,7 @@
     if (t) t.textContent = r.sentence || '';
   }
 
-  // ---------- v6.8: Storage & SSD Mode clickable popover ----------
+  // ---------- v6.9: Storage & SSD Mode clickable popover ----------
   var lastStatusForPop = null;
   function ctTime(ts) {
     if (!ts) return 'none yet';
@@ -1964,7 +2065,7 @@
   }
 
 
-  // ---------- v6.8: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
+  // ---------- v6.9: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
   var liveRules = [];
   var lrLoadedAt = 0;
   var lrTypeNames = { process: 'App / Process starts', folder: 'Watched folder changes', host: 'Outbound host connects' };
@@ -2091,7 +2192,7 @@
   lrHelp();
   loadLiveRules(true);
 
-  // ---------- v6.8: Pause Feed / Resume + Jump to Latest ----------
+  // ---------- v6.9: Pause Feed / Resume + Jump to Latest ----------
   var feedPaused = false;
   var feedForceRender = false;
   var feedShownKeys = {};
@@ -2145,7 +2246,7 @@
     }
   }, { passive: true });
 
-  // ---- v6.8: Top Resource Hogs + Last 10 Minutes Live Timeline ----
+  // ---- v6.9: Top Resource Hogs + Last 10 Minutes Live Timeline ----
   var lastTopHogsAt = 0;
   var lastTimelineAt = 0;
   function filterByProcessName(procName) {
@@ -2254,7 +2355,7 @@
   });
 
 
-  // ---------- v6.8: Record Session debug bundle ----------
+  // ---------- v6.9: Record Session debug bundle ----------
   var recStart = null;       // ISO start time while recording
   var recLast = null;        // { start, end } of the last finished session
   var recTimer = null;
@@ -2380,7 +2481,7 @@
   }
 
 
-  // ---------- v6.8: Watched Folders & File Watcher ----------
+  // ---------- v6.9: Watched Folders & File Watcher ----------
   var wfPaused = false;
   function wfRender(d) {
     if (!d) return;
@@ -2437,7 +2538,7 @@
     setInterval(wfLoad, 10000);
   }
 
-  // ---------- v6.8: Daily Log Digest (Last 24 Hours) ----------
+  // ---------- v6.9: Daily Log Digest (Last 24 Hours) ----------
   function ddTop(list) {
     if (!list || !list.length) return '<li class="meta">none</li>';
     return list.map(function (x) { return '<li>' + esc(x.name) + ' <span class="meta">(' + esc(String(x.count)) + ')</span></li>'; }).join('');
@@ -2474,6 +2575,222 @@
     ddLoad();
     setInterval(ddLoad, 60000);
   }
+
+
+  // ---------- v6.9: Time Range picker + multi-select event types ----------
+  function updateRangeState(hist, data) {
+    var el = $('trState');
+    if (!el) return;
+    tr.historical = !!hist;
+    var names = { live: 'Live (today)', '15m': 'Last 15 min', '1h': 'Last hour', today: 'Today', yesterday: 'Yesterday', custom: 'Custom' };
+    var txt = 'Showing: ' + (names[tr.range] || tr.range);
+    if (tr.range === 'custom') txt += ' (' + (tr.since ? tr.since.replace('T', ' ') : 'start') + ' to ' + (tr.until ? tr.until.replace('T', ' ') : 'now') + ')';
+    if (tr.multi.length) txt += ' | types: ' + tr.multi.join(' + ');
+    if (state.q) txt += ' | search: "' + state.q + '"';
+    var d = data || lastData;
+    if (d && typeof d.total_matching === 'number') txt += ' | ' + d.total_matching + ' matching';
+    if (hist) txt += ' | past range: live updates of the feed are paused';
+    el.textContent = txt;
+    el.className = 'trstate' + (hist ? ' hist' : '');
+  }
+  function syncRangeUi() {
+    Array.prototype.forEach.call(document.querySelectorAll('.trpill'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-range') === tr.range);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.msp'), function (b) {
+      b.classList.toggle('active', tr.multi.indexOf(b.getAttribute('data-ms')) >= 0);
+    });
+    var c = $('trCustom');
+    if (c) c.classList.toggle('show', tr.range === 'custom');
+  }
+  function reloadForRange() {
+    tr.force = true;
+    tr.lastHistAt = 0;
+    syncRangeUi();
+    var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.trpill'), function (btn) {
+    btn.addEventListener('click', function () {
+      var r = btn.getAttribute('data-range');
+      tr.range = r;
+      if (r === 'custom') {
+        syncRangeUi();
+        if (!tr.since && !tr.until) {
+          var now = new Date();
+          var ago = new Date(now.getTime() - 3600000);
+          var fmt = function (d) {
+            var p = function (x) { return (x < 10 ? '0' : '') + x; };
+            return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+          };
+          if (!$('trSince').value) $('trSince').value = fmt(ago);
+          if (!$('trUntil').value) $('trUntil').value = fmt(now);
+          $('trSince').focus();
+          return;
+        }
+      }
+      if (r !== 'live') { state.followToday = true; }
+      reloadForRange();
+    });
+  });
+  $('trApply').addEventListener('click', function () {
+    var a = $('trSince').value, b = $('trUntil').value;
+    if (!a && !b) { toast('Pick a start or end time for the custom range.', true); return; }
+    if (a && b && b < a) { var t = a; a = b; b = t; }
+    tr.range = 'custom'; tr.since = a; tr.until = b;
+    reloadForRange();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.msp'), function (btn) {
+    btn.addEventListener('click', function () {
+      var c = btn.getAttribute('data-ms');
+      var i = tr.multi.indexOf(c);
+      if (i >= 0) tr.multi.splice(i, 1); else tr.multi.push(c);
+      reloadForRange();
+    });
+  });
+  $('msClear').addEventListener('click', function () { tr.multi = []; reloadForRange(); });
+  // Choosing a single category pill or another day goes back to single-category mode.
+  Array.prototype.forEach.call(document.querySelectorAll('.cat, .quickpill'), function (btn) {
+    btn.addEventListener('click', function () { if (tr.multi.length) { tr.multi = []; syncRangeUi(); tr.force = true; } });
+  });
+  $('date').addEventListener('change', function () {
+    if (tr.range !== 'live') { tr.range = 'live'; syncRangeUi(); }
+    tr.force = true;
+  });
+
+  // ---------- v6.9: Saved Views (state\\saved-views.json via /api/saved-views) ----------
+  var savedViews = [];
+  function svMsg(t, bad) {
+    var el = $('svMsg');
+    if (el) { el.textContent = t; el.style.color = bad ? '#ff7b7b' : ''; }
+  }
+  function currentViewSpec() {
+    var spec = { range: 'live', since: '', until: '', date: '', categories: [], q: state.q || '' };
+    if (tr.range && tr.range !== 'live') {
+      spec.range = tr.range;
+      if (tr.range === 'custom') { spec.since = tr.since; spec.until = tr.until; }
+    } else if (!state.followToday && state.date && state.date !== todayStr()) {
+      spec.range = 'date'; spec.date = state.date;
+    }
+    var eff = effectiveCategory();
+    if (eff && eff !== 'ALL') spec.categories = String(eff).split(',');
+    return spec;
+  }
+  function svPost(body, okText) {
+    return fetch('/api/saved-views', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'X-SysWatch-Control': '1' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (res) {
+      if (!res.ok || !res.j.ok) { svMsg((res.j && res.j.error) || 'Could not change the saved views.', true); return null; }
+      savedViews = res.j.views || [];
+      renderSavedViews();
+      svMsg(okText || res.j.message || 'Saved.');
+      return res.j;
+    }).catch(function () { svMsg('Dashboard server not reachable.', true); return null; });
+  }
+  function svExportUrl(v, fmt) {
+    var url = '/api/export?format=' + fmt;
+    var cats = (v.categories || []).join(',');
+    url += '&category=' + encodeURIComponent(cats || 'ALL');
+    if (v.q) url += '&q=' + encodeURIComponent(v.q);
+    if (v.range === 'date' && v.date) url += '&date=' + encodeURIComponent(v.date);
+    else if (v.range && v.range !== 'live') {
+      url += '&range=' + encodeURIComponent(v.range);
+      if (v.range === 'custom') {
+        if (v.since) url += '&since=' + encodeURIComponent(v.since);
+        if (v.until) url += '&until=' + encodeURIComponent(v.until);
+      }
+    }
+    return url;
+  }
+  function svOpen(v) {
+    tr.multi = (v.categories || []).filter(function (c) { return c && c !== 'ALL'; }).map(function (c) { return String(c).toUpperCase(); });
+    if (tr.multi.length <= 1) {
+      state.category = tr.multi.length === 1 ? tr.multi[0] : 'ALL';
+      tr.multi = [];
+    }
+    if (v.range === 'date' && v.date) {
+      tr.range = 'live'; tr.since = ''; tr.until = '';
+      state.date = v.date; state.followToday = (v.date === todayStr());
+      if ($('date')) $('date').value = v.date;
+    } else {
+      tr.range = (v.range && v.range !== 'live') ? v.range : 'live';
+      tr.since = v.since || ''; tr.until = v.until || '';
+      if (tr.range === 'custom') { $('trSince').value = tr.since; $('trUntil').value = tr.until; }
+      state.followToday = true;
+    }
+    state.q = v.q || '';
+    if ($('search')) $('search').value = state.q;
+    if ($('quickSearch')) $('quickSearch').value = state.q;
+    syncQuickFilters();
+    reloadForRange();
+    svMsg('Opened saved view "' + v.name + '" (' + (v.summary || '') + ').');
+  }
+  function svDownload(v, fmt) {
+    fetch(svExportUrl(v, fmt), { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.blob();
+    }).then(function (blob) {
+      var u = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      var safe = String(v.name || 'view').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'view';
+      a.href = u; a.download = 'syswatch-view-' + safe + '.' + fmt;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(u); }, 500);
+      svMsg('Exported "' + v.name + '" as ' + fmt.toUpperCase() + ' (' + fmtBytes(blob.size) + ').');
+    }).catch(function () { svMsg('Could not export that saved view.', true); });
+  }
+  function renderSavedViews() {
+    var ul = $('svList');
+    if (!ul) return;
+    ul.innerHTML = '';
+    if (!savedViews.length) {
+      var li0 = document.createElement('li');
+      li0.textContent = 'No saved views yet. Set a time range, event types or search, type a name and click Save current view.';
+      ul.appendChild(li0);
+      return;
+    }
+    savedViews.forEach(function (v) {
+      var li = document.createElement('li');
+      var n = document.createElement('span'); n.className = 'svname'; n.textContent = v.name;
+      var sm = document.createElement('span'); sm.className = 'svsum'; sm.textContent = v.summary || '';
+      var btns = document.createElement('span'); btns.className = 'svbtns';
+      var mk = function (label, title, fn) {
+        var b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title;
+        b.addEventListener('click', fn); btns.appendChild(b);
+      };
+      mk('Open', 'Show this saved view in the live feed', function () { svOpen(v); });
+      mk('Export CSV', 'Download this saved view as a CSV spreadsheet', function () { svDownload(v, 'csv'); });
+      mk('Export JSONL', 'Download this saved view as JSONL', function () { svDownload(v, 'jsonl'); });
+      mk('Rename', 'Give this saved view a new name', function () {
+        var nn = window.prompt('New name for "' + v.name + '"', v.name);
+        if (nn === null) return;
+        svPost({ op: 'rename', id: v.id, new_name: nn }, 'Renamed to "' + nn + '".');
+      });
+      mk('Delete', 'Delete this saved view', function () {
+        if (!window.confirm('Delete the saved view "' + v.name + '"?')) return;
+        svPost({ op: 'delete', id: v.id }, 'Deleted "' + v.name + '".');
+      });
+      li.appendChild(n); li.appendChild(sm); li.appendChild(btns);
+      ul.appendChild(li);
+    });
+  }
+  function svLoad() {
+    fetch('/api/saved-views', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      savedViews = (j && j.views) || [];
+      renderSavedViews();
+    }).catch(function () { svMsg('Could not load saved views.', true); });
+  }
+  $('svSave').addEventListener('click', function () {
+    var name = ($('svName').value || '').trim();
+    if (!name) { svMsg('Type a name for this view first, for example "USB activity today".', true); $('svName').focus(); return; }
+    var spec = currentViewSpec();
+    spec.op = 'add'; spec.name = name;
+    svPost(spec, 'Saved view "' + name + '".').then(function (j) { if (j) $('svName').value = ''; });
+  });
+  $('svName').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') $('svSave').click(); });
+  syncRangeUi();
+  svLoad();
 
   applyDebugUi();
   load();

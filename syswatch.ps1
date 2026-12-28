@@ -199,7 +199,7 @@ $script:StopFlagFile = $null
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v6.8'
+$script:Version = 'v6.9'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
@@ -545,6 +545,202 @@ function Update-DiskGuardLive {
     }
 }
 
+# =====================================================================
+#  v6.9: LIVE SPIKE ALERTS
+# =====================================================================
+#  Lightweight in-memory sliding windows that flag unusual bursts:
+#    net_burst      one process opened many network connections (>= 60 in 60 s)
+#    file_flood     a flood of file changes in the watched folders (>= 300 in 60 s)
+#    service_restart  the same service stopped/started >= 3 times in 10 min
+#    proc_storm     many programs started (>= 80 in 60 s)
+#  Each spike writes one plain-English [EVT] SPIKE alert with a "What this means:"
+#  line. The same spike key alerts at most once per 5 minutes; repeats inside
+#  that time are counted and shown on the next alert. Everything is in memory:
+#  no extra disk I/O beyond the alert lines themselves.
+#  Thresholds can be changed in state\spike-config.json (re-read only when the
+#  file changes, checked at most every 10 s).
+
+$script:SpikeDefaults = [ordered]@{
+    enabled                  = $true
+    net_window_sec           = 60
+    net_per_process_max      = 60
+    file_window_sec          = 60
+    file_flood_max           = 300
+    service_window_sec       = 600
+    service_restart_max      = 3
+    proc_window_sec          = 60
+    proc_storm_max           = 80
+    dedupe_sec               = 300
+}
+$script:SpikeCfg          = @{}
+foreach ($k in $script:SpikeDefaults.Keys) { $script:SpikeCfg[$k] = $script:SpikeDefaults[$k] }
+$script:SpikeCfgFile      = $null
+$script:SpikeCfgStamp     = $null
+$script:SpikeCfgCheckedAt = $null
+$script:SpikeNet          = @{}   # process name -> Queue[datetime]
+$script:SpikeFile         = New-Object System.Collections.Queue
+$script:SpikeProc         = New-Object System.Collections.Queue
+$script:SpikeSvc          = @{}   # service name -> Queue[datetime]
+$script:SpikeLastAlert    = @{}   # key -> datetime
+$script:SpikeSuppressed   = @{}   # key -> int
+$script:SpikeAlerts       = 0
+$script:InSpike           = $false
+
+function Get-SpikeConfigPath {
+    if ($script:StatePath) { return (Join-Path $script:StatePath 'spike-config.json') }
+    return (Join-Path (Resolve-OutputDir $StateDir 'state') 'spike-config.json')
+}
+
+function Update-SpikeConfig {
+    param([switch]$Force)
+    try {
+        $now = Get-Date
+        if (-not $Force -and $null -ne $script:SpikeCfgCheckedAt) {
+            if (($now - $script:SpikeCfgCheckedAt).TotalSeconds -lt 10) { return }
+        }
+        $script:SpikeCfgCheckedAt = $now
+        if (-not $script:SpikeCfgFile) { $script:SpikeCfgFile = Get-SpikeConfigPath }
+        if (-not (Test-Path -LiteralPath $script:SpikeCfgFile -PathType Leaf)) {
+            if ($null -ne $script:SpikeCfgStamp) {
+                foreach ($k in $script:SpikeDefaults.Keys) { $script:SpikeCfg[$k] = $script:SpikeDefaults[$k] }
+                $script:SpikeCfgStamp = $null
+            }
+            return
+        }
+        $stamp = (Get-Item -LiteralPath $script:SpikeCfgFile -Force).LastWriteTimeUtc
+        if (-not $Force -and $null -ne $script:SpikeCfgStamp -and $stamp -eq $script:SpikeCfgStamp) { return }
+        $script:SpikeCfgStamp = $stamp
+        $doc = (Get-Content -LiteralPath $script:SpikeCfgFile -Raw -ErrorAction Stop) | ConvertFrom-Json
+        foreach ($k in $script:SpikeDefaults.Keys) {
+            $v = $script:SpikeDefaults[$k]
+            $p = $doc.PSObject.Properties[$k]
+            if ($p -and $null -ne $p.Value) {
+                if ($k -eq 'enabled') { $v = [bool]$p.Value }
+                else {
+                    $n = 0
+                    if ([int]::TryParse([string]$p.Value, [ref]$n) -and $n -ge 1) { $v = $n }
+                }
+            }
+            $script:SpikeCfg[$k] = $v
+        }
+        Write-DebugEntry -Component 'SPIKE' -Message ('Spike alert settings loaded from spike-config.json.')
+    } catch {
+        Add-RecentError 'SPIKE' ('Spike config could not be read: ' + $_.Exception.Message)
+    }
+}
+
+function Add-SpikeTime {
+    param($Queue, [datetime]$Time, [int]$WindowSec)
+    [void]$Queue.Enqueue($Time)
+    $cut = $Time.AddSeconds(-$WindowSec)
+    while ($Queue.Count -gt 0 -and $Queue.Peek() -lt $cut) { [void]$Queue.Dequeue() }
+    # Safety cap so a huge burst cannot grow memory.
+    while ($Queue.Count -gt 20000) { [void]$Queue.Dequeue() }
+}
+
+function Send-SpikeAlert {
+    param([string]$Key, [string]$Text, [datetime]$Time)
+    $now = Get-Date
+    $last = $script:SpikeLastAlert[$Key]
+    if ($last -and (($now - $last).TotalSeconds -lt [int]$script:SpikeCfg['dedupe_sec'])) {
+        $n = 0
+        if ($script:SpikeSuppressed.ContainsKey($Key)) { $n = [int]$script:SpikeSuppressed[$Key] }
+        $script:SpikeSuppressed[$Key] = $n + 1
+        return
+    }
+    $extra = ''
+    if ($script:SpikeSuppressed.ContainsKey($Key) -and [int]$script:SpikeSuppressed[$Key] -gt 0) {
+        $extra = ' (' + $script:SpikeSuppressed[$Key] + ' more burst(s) like this were grouped into this alert)'
+    }
+    $script:SpikeSuppressed[$Key] = 0
+    $script:SpikeLastAlert[$Key] = $now
+    $script:SpikeAlerts++
+    $script:InSpike = $true
+    try {
+        Write-Event 'EVT' 'SPIKE' ($Text + $extra) $Time
+    } catch {
+        Add-RecentError 'SPIKE' ('Spike alert failed: ' + $_.Exception.Message)
+    } finally {
+        $script:InSpike = $false
+    }
+}
+
+function Get-SpikeProcessName {
+    param([string]$Detail, $Extra)
+    if ($Extra -and $Extra.Contains('process_name') -and $Extra['process_name']) { return ([string]$Extra['process_name']).Trim() }
+    if ($Detail -match '^\s*(.+?)\s*\(PID\s+\d+\)') { return $Matches[1].Trim() }
+    return ''
+}
+
+# Called for every logged event (in memory only).
+function Test-Spike {
+    param([string]$Tag, [string]$Action, [string]$Detail, [datetime]$Time, $Extra)
+    if ($script:InSpike) { return }
+    if (-not $script:SpikeCfg['enabled']) { return }
+    $act = ([string]$Action).ToUpperInvariant()
+    if ($Tag -eq 'NET') {
+        if ($act -ne 'OPENED' -and $act -ne 'CONNECT') { return }
+        $name = Get-SpikeProcessName $Detail $Extra
+        if (-not $name) { $name = 'unknown program' }
+        $key = $name.ToLowerInvariant()
+        if (-not $script:SpikeNet.ContainsKey($key)) { $script:SpikeNet[$key] = New-Object System.Collections.Queue }
+        $win = [int]$script:SpikeCfg['net_window_sec']
+        Add-SpikeTime $script:SpikeNet[$key] $Time $win
+        $cnt = $script:SpikeNet[$key].Count
+        if ($cnt -ge [int]$script:SpikeCfg['net_per_process_max']) {
+            $winText = $(if ($win -eq 60) { '1 minute' } else { "$win seconds" })
+            $text = 'SPIKE: ' + $name + ' opened ' + $cnt + ' network connections in ' + $winText + ' (threshold ' + $script:SpikeCfg['net_per_process_max'] + '). ' +
+                    'What this means: one program is opening connections much faster than usual. It can be a busy app, an update or sync, or something worth checking if you do not recognize the program.'
+            Send-SpikeAlert ('net|' + $key) $text $Time
+        }
+        # Drop idle process queues now and then.
+        if ($script:SpikeNet.Count -gt 500) {
+            foreach ($k in @($script:SpikeNet.Keys)) { if ($script:SpikeNet[$k].Count -eq 0) { $script:SpikeNet.Remove($k) } }
+        }
+    } elseif ($Tag -eq 'FILE') {
+        $win = [int]$script:SpikeCfg['file_window_sec']
+        Add-SpikeTime $script:SpikeFile $Time $win
+        $cnt = $script:SpikeFile.Count
+        if ($cnt -ge [int]$script:SpikeCfg['file_flood_max']) {
+            $winText = $(if ($win -eq 60) { '1 minute' } else { "$win seconds" })
+            $where = ''
+            if ($Extra -and $Extra.Contains('folder') -and $Extra['folder']) { $where = ' (latest: ' + (Limit-Text ([string]$Detail) 120) + ')' }
+            elseif ($Detail) { $where = ' (latest: ' + (Limit-Text ([string]$Detail) 120) + ')' }
+            $text = 'SPIKE: ' + $cnt + ' file changes in the watched folders in ' + $winText + ' (threshold ' + $script:SpikeCfg['file_flood_max'] + ')' + $where + '. ' +
+                    'What this means: a lot of files were created, changed, renamed or deleted very quickly. This often happens during installs, updates, builds or unpacking, but a sudden flood can also be worth a look.'
+            Send-SpikeAlert 'file|flood' $text $Time
+        }
+    } elseif ($Tag -eq 'SVC') {
+        if ($act -ne 'STARTED' -and $act -ne 'STOPPED') { return }
+        $svc = ''
+        if ($Extra -and $Extra.Contains('service_name') -and $Extra['service_name']) { $svc = [string]$Extra['service_name'] }
+        if (-not $svc -and $Detail) { $svc = (([string]$Detail) -split '\s{2,}')[0].Trim() }
+        if (-not $svc) { return }
+        $key = $svc.ToLowerInvariant()
+        if (-not $script:SpikeSvc.ContainsKey($key)) { $script:SpikeSvc[$key] = New-Object System.Collections.Queue }
+        $win = [int]$script:SpikeCfg['service_window_sec']
+        Add-SpikeTime $script:SpikeSvc[$key] $Time $win
+        $cnt = $script:SpikeSvc[$key].Count
+        if ($cnt -ge [int]$script:SpikeCfg['service_restart_max']) {
+            $winText = $(if (($win % 60) -eq 0) { ([string]($win / 60)) + ' minutes' } else { "$win seconds" })
+            $text = 'SPIKE: the Windows service "' + $svc + '" started or stopped ' + $cnt + ' times in ' + $winText + ' (threshold ' + $script:SpikeCfg['service_restart_max'] + '). ' +
+                    'What this means: a service that keeps stopping and starting is often crashing and restarting, or being restarted by an updater. If something that depends on it stops working, this is a good clue.'
+            Send-SpikeAlert ('svc|' + $key) $text $Time
+        }
+    } elseif ($Tag -eq 'PROC') {
+        if ($act -ne 'STARTED') { return }
+        $win = [int]$script:SpikeCfg['proc_window_sec']
+        Add-SpikeTime $script:SpikeProc $Time $win
+        $cnt = $script:SpikeProc.Count
+        if ($cnt -ge [int]$script:SpikeCfg['proc_storm_max']) {
+            $winText = $(if ($win -eq 60) { '1 minute' } else { "$win seconds" })
+            $text = 'SPIKE: ' + $cnt + ' programs started in ' + $winText + ' (threshold ' + $script:SpikeCfg['proc_storm_max'] + '). ' +
+                    'What this means: many programs launched in a very short time. This can be normal at sign-in or during updates, but it can also make the PC slow for a while.'
+            Send-SpikeAlert 'proc|storm' $text $Time
+        }
+    }
+}
+
 # Record one event: count it, log it, and show it (if allowed).
 #   - Category toggles (1-6), the keyword filter (/) and Pause (P)
 #     only affect what is SHOWN. The session counts include everything.
@@ -563,6 +759,11 @@ function Write-Event {
     # v6.5: Live Watch Rules - evaluated in memory; a match adds one [EVT] WATCH alert.
     if (-not $script:InWatchRule -and $script:WatchRules.Count -gt 0) {
         try { Test-WatchRules $Tag $Action $Detail $Time } catch { Add-RecentError 'WATCH' $_.Exception.Message }
+    }
+
+    # v6.9: Live Spike Alerts - sliding windows in memory; a burst adds one [EVT] SPIKE alert.
+    if (-not $script:InSpike -and $Tag -ne 'EVT' -and $Tag -ne 'REG') {
+        try { Test-Spike $Tag $Action $Detail $Time $Extra } catch { Add-RecentError 'SPIKE' $_.Exception.Message }
     }
 
     # v3: every [REG] and [EVT] event is a critical alert -> remember it
@@ -2544,6 +2745,7 @@ function Get-PlainEnglishExplanation {
                 'WATCH'      { return 'One of your Live Watch Rules matched: ' + $d }
                 'WATCHERR'   { return 'One of your Live Watch Rules (severity: error) matched: ' + $d }
                 'WATCHCRT'   { return 'One of your Live Watch Rules (severity: critical) matched: ' + $d }
+                'SPIKE'      { if ($d) { return $d } ; return 'SysWatch noticed an unusual burst of activity.' }
             }
             return 'Windows recorded an event (' + $act + '): ' + $d
         }
@@ -2587,6 +2789,7 @@ function Get-EventSeverity {
         }
         if ($Tag -eq 'EVT' -and $Action -eq 'WATCHERR') { return 'error' }
         if ($Tag -eq 'EVT' -and $Action -eq 'WATCHCRT') { return 'critical' }
+        if ($Tag -eq 'EVT' -and $Action -eq 'SPIKE') { return 'warning' }
         return (Get-AlertSeverity $Tag $Action)
     }
     if ($Tag -eq 'SYS') {
@@ -3512,6 +3715,7 @@ try {
     # v3: set up the alert hook folder + status.json (running: true).
     Initialize-AlertHook
     Initialize-WatchRules   # v6.5: Live Watch Rules (state\watch-rules.json)
+    Update-SpikeConfig -Force   # v6.9: Live Spike Alerts (optional state\spike-config.json)
     try { Initialize-PowerWatch } catch { Add-RecentError 'PWR' ('Power watch setup failed: ' + $_.Exception.Message) }   # v6.8
     # v6: now that the state folder exists, save the Disk-Space Guard settings.
     Save-DiskGuardSettings
@@ -3710,6 +3914,8 @@ try {
 
         # v6.5: reload Live Watch Rules only when watch-rules.json changed (checked every ~2 s).
         Update-WatchRules
+        # v6.9: reload spike thresholds only when spike-config.json changed (checked every ~10 s).
+        Update-SpikeConfig
         # v6.8: rebuild the file watchers only when watched-folders.json changed (checked every ~2 s).
         Update-FileWatchers
         # v6.5: keep the 250 MB Disk-Space Guard working while the logger runs (every ~60 s).

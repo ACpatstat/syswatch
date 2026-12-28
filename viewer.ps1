@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v6.8 live web dashboard server (localhost only).
+    SysWatch v6.9 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -61,7 +61,7 @@ param(
     [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v6.8'
+$script:Version = 'v6.9'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -628,7 +628,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"ALERTS\":").Append(cAlerts);
         sb.Append("},");
         sb.Append("\"critical_count\":").Append(cCrit).Append(',');
-        sb.Append("\"engine\":\"csharp-v6.8\",");
+        sb.Append("\"engine\":\"csharp-v6.9\",");
         sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
         sb.Append("\"events\":[");
         for (int k = 0; k < take; k++) {
@@ -739,7 +739,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"alerts\":").Append(tAlerts).Append(",\"dev\":").Append(tDev).Append(",\"svc\":").Append(tSvc).Append(",\"pwr\":").Append(tPwr).Append(",\"other\":").Append(tOther).Append(",\"total\":").Append(tAll).Append("},");
         sb.Append("\"peak_minute\":\"").Append(peakLabel).Append("\",\"peak_count\":").Append(peakCount).Append(',');
         sb.Append("\"summary\":\"").Append(JsonEsc(summary)).Append("\",");
-        sb.Append("\"engine\":\"csharp-v6.8\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
+        sb.Append("\"engine\":\"csharp-v6.9\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
         r.Body = new UTF8Encoding(false).GetBytes(sb.ToString());
         return r;
     }
@@ -1223,7 +1223,7 @@ public class SysWatchEngine66 {
 
         string gen = now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
         StringBuilder j = new StringBuilder(8192);
-        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v6.8\",");
+        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v6.9\",");
         j.Append("\"generated_at\":\"").Append(gen).Append("\",");
         j.Append("\"window_start\":\"").Append(from.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)).Append("\",");
         j.Append("\"window_end\":\"").Append(gen).Append("\",");
@@ -1293,6 +1293,417 @@ public class SysWatchEngine66 {
         r.DigestMs = sw.ElapsedMilliseconds;
         return r;
     }
+
+    // ---------------- v6.9: time range + multi-select categories ----------------
+    public string RangeError = "";
+
+    static string ReadAllShared(string file) {
+        using (FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20))
+        using (StreamReader sr = new StreamReader(fs, Encoding.UTF8, true, 1 << 20)) {
+            return sr.ReadToEnd();
+        }
+    }
+
+    // Parse the category filter: "ALL", "NET", or a comma list like "PROC,NET".
+    // Returns null for ALL. ALERTS means REG + EVT.
+    static HashSet<string> ParseCategorySet(string category, out string normalized) {
+        HashSet<string> set = new HashSet<string>();
+        List<string> order = new List<string>();
+        string raw = (category ?? "ALL");
+        string[] parts = raw.Split(new char[] { ',', '|', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        bool all = parts.Length == 0;
+        foreach (string p in parts) {
+            string c = NormalizeCategory(p);
+            if (c == "ALL" || c == "WATCHLIST") { all = true; break; }
+            if (!set.Contains(c)) { set.Add(c); order.Add(c); }
+        }
+        if (all || set.Count == 0) { normalized = "ALL"; return null; }
+        normalized = string.Join(",", order.ToArray());
+        return set;
+    }
+
+    static bool CategoryMatches(HashSet<string> set, string c) {
+        if (set == null) return true;
+        if (set.Contains(c)) return true;
+        if ((c == "REG" || c == "EVT") && set.Contains("ALERTS")) return true;
+        return false;
+    }
+
+    static bool ParseBound(string s, out DateTimeOffset dto) {
+        dto = DateTimeOffset.MinValue;
+        if (string.IsNullOrEmpty(s)) return false;
+        return DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out dto);
+    }
+
+    class ScanResult {
+        public List<string> Matched = new List<string>();
+        public List<string[]> Fields = new List<string[]>();
+        public long cAll, cFile, cProc, cNet, cSvc, cReg, cEvt, cSys, cDev, cPwr, cAlerts, cCrit;
+        public string Oldest = "", Newest = "";
+        public long MatchedTotal = 0;
+    }
+
+    // v6.9: byte-level helpers so a 150 MB daily log (360k lines) is scanned without
+    // creating a string per line. Only the rows that are returned are decoded.
+    static readonly byte[] KTimestamp = Encoding.ASCII.GetBytes("\"timestamp\":\"");
+    static readonly byte[] KCategory = Encoding.ASCII.GetBytes("\"category\":\"");
+    static readonly byte[] KSeverity = Encoding.ASCII.GetBytes("\"severity\":\"");
+
+    static byte[] ReadAllBytesShared(string file) {
+        using (FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20)) {
+            byte[] data = new byte[fs.Length];
+            int off = 0;
+            while (off < data.Length) {
+                int k = fs.Read(data, off, data.Length - off);
+                if (k <= 0) break;
+                off += k;
+            }
+            if (off < data.Length) Array.Resize(ref data, off);
+            return data;
+        }
+    }
+
+    // Find a top-level "key":" value start within [s, e). Returns -1 if missing.
+    static int FindKeyValue(byte[] d, int s, int e, byte[] key) {
+        int limit = e - key.Length;
+        for (int i = s; i <= limit; i++) {
+            if (d[i] != (byte)'"') continue;
+            bool m = true;
+            for (int j = 1; j < key.Length; j++) {
+                if (d[i + j] != key[j]) { m = false; break; }
+            }
+            if (m) return i + key.Length;
+        }
+        return -1;
+    }
+
+    static int Digit(byte b) { return (b >= (byte)'0' && b <= (byte)'9') ? b - (byte)'0' : -1; }
+
+    // Parse "yyyy-MM-ddTHH:mm:ss" (+ optional fraction) + offset into UTC ticks. long.MinValue if bad.
+    static long TsTicksUtc(byte[] d, int p, int e) {
+        if (p < 0 || p + 19 > e) return long.MinValue;
+        int[] v = new int[14];
+        int[] idx = new int[] { 0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18 };
+        for (int k = 0; k < 14; k++) {
+            int dg = Digit(d[p + idx[k]]);
+            if (dg < 0) return long.MinValue;
+            v[k] = dg;
+        }
+        int year = v[0] * 1000 + v[1] * 100 + v[2] * 10 + v[3];
+        int mon = v[4] * 10 + v[5];
+        int day = v[6] * 10 + v[7];
+        int hh = v[8] * 10 + v[9];
+        int mi = v[10] * 10 + v[11];
+        int ss = v[12] * 10 + v[13];
+        if (year < 1 || mon < 1 || mon > 12 || day < 1 || day > 31 || hh > 23 || mi > 59 || ss > 60) return long.MinValue;
+        if (ss == 60) ss = 59;
+        long ticks;
+        try { ticks = new DateTime(year, mon, day, hh, mi, ss, DateTimeKind.Utc).Ticks; } catch { return long.MinValue; }
+        int q = p + 19;
+        if (q < e && d[q] == (byte)'.') { q++; while (q < e && Digit(d[q]) >= 0) q++; }
+        if (q < e && (d[q] == (byte)'+' || d[q] == (byte)'-')) {
+            if (q + 5 < e + 1 && q + 4 <= e) {
+                int oh1 = Digit(d[q + 1]), oh2 = Digit(d[q + 2]);
+                int om1 = (q + 4 < e) ? Digit(d[q + 4]) : -1, om2 = (q + 5 < e) ? Digit(d[q + 5]) : -1;
+                if (oh1 >= 0 && oh2 >= 0 && om1 >= 0 && om2 >= 0) {
+                    int offMin = (oh1 * 10 + oh2) * 60 + (om1 * 10 + om2);
+                    if (d[q] == (byte)'+') ticks -= offMin * TimeSpan.TicksPerMinute;
+                    else ticks += offMin * TimeSpan.TicksPerMinute;
+                }
+            }
+        } else if (q < e && d[q] == (byte)'Z') {
+            // UTC
+        } else {
+            ticks -= TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).Ticks;
+        }
+        return ticks;
+    }
+
+    static string TsText(byte[] d, int p, int e) {
+        if (p < 0) return "";
+        int q = p;
+        while (q < e && d[q] != (byte)'"') q++;
+        return Encoding.UTF8.GetString(d, p, q - p);
+    }
+
+    static string CatText(byte[] d, int p, int e) {
+        if (p < 0) return "";
+        int q = p;
+        while (q < e && d[q] != (byte)'"') q++;
+        return Encoding.ASCII.GetString(d, p, q - p).ToUpperInvariant();
+    }
+
+    // Scan one or more daily JSONL files (oldest day first). Counts cover the time window
+    // (before category / keyword filters). Matched lines are chronological.
+    static ScanResult ScanRange(string[] files, HashSet<string> cats, string q, HashSet<string> sevSet, bool alertsOnly,
+                                string sinceIso, string untilIso, bool keepFields, int keepLast) {
+        ScanResult s = new ScanResult();
+        long matchedTotal = 0;
+        int ringPos = 0;
+        bool ring = keepLast > 0;
+        List<byte[]> datas = new List<byte[]>();
+        List<int> refFile = new List<int>();
+        List<int> refStart = new List<int>();
+        List<int> refLen = new List<int>();
+        DateTimeOffset since, until;
+        bool hasSince = ParseBound(sinceIso, out since);
+        bool hasUntil = ParseBound(untilIso, out until);
+        long sinceTicks = hasSince ? since.UtcTicks : long.MinValue;
+        long untilTicks = hasUntil ? until.UtcTicks : long.MaxValue;
+        long stopTicks = hasUntil ? until.AddSeconds(5).UtcTicks : long.MaxValue;
+        bool windowed = hasSince || hasUntil;
+        bool pastEnd = false;
+        byte[] qBytes = null;
+        if (q != null) qBytes = Encoding.UTF8.GetBytes(q);
+        if (files == null) return s;
+        foreach (string file in files) {
+            if (string.IsNullOrEmpty(file) || !File.Exists(file)) continue;
+            if (pastEnd) break;
+            byte[] d = ReadAllBytesShared(file);
+            datas.Add(d);
+            int n = d.Length;
+            int start = 0;
+            if (n >= 3 && d[0] == 0xEF && d[1] == 0xBB && d[2] == 0xBF) start = 3;
+            while (start < n) {
+                int nl = Array.IndexOf(d, (byte)'\n', start);
+                if (nl < 0) nl = n;
+                int end = nl;
+                while (end > start && (d[end - 1] == (byte)'\r' || d[end - 1] == (byte)' ' || d[end - 1] == (byte)'\t')) end--;
+                int ls = start;
+                while (ls < end && (d[ls] == (byte)' ' || d[ls] == (byte)'\t')) ls++;
+                start = nl + 1;
+                if (end - ls < 2 || d[ls] != (byte)'{') continue;
+                int tp = FindKeyValue(d, ls, end, KTimestamp);
+                int cp = FindKeyValue(d, ls, end, KCategory);
+                if (cp < 0) continue;
+                long tt = long.MinValue;
+                if (windowed) {
+                    tt = TsTicksUtc(d, tp, end);
+                    if (tt == long.MinValue) continue;
+                    if (hasSince && tt < sinceTicks) continue;
+                    if (hasUntil && tt > untilTicks) {
+                        if (tt > stopTicks) { pastEnd = true; break; }
+                        continue;
+                    }
+                }
+                if (s.cAll == 0) s.Oldest = TsText(d, tp, end);
+                s.Newest = TsText(d, tp, end);
+                s.cAll++;
+                string c = CatText(d, cp, end);
+                int sp = FindKeyValue(d, ls, end, KSeverity);
+                string sv = "";
+                if (sp >= 0) {
+                    int sq = sp;
+                    while (sq < end && d[sq] != (byte)'"') sq++;
+                    sv = Encoding.ASCII.GetString(d, sp, sq - sp).ToLowerInvariant();
+                }
+                if (c == "FILE") s.cFile++;
+                else if (c == "PROC") s.cProc++;
+                else if (c == "NET") s.cNet++;
+                else if (c == "SVC") s.cSvc++;
+                else if (c == "REG") { s.cReg++; s.cAlerts++; if (sv == "critical" || sv == "error") s.cCrit++; }
+                else if (c == "EVT") { s.cEvt++; s.cAlerts++; if (sv == "critical" || sv == "error") s.cCrit++; }
+                else if (c == "SYS") s.cSys++;
+                else if (c == "DEV") s.cDev++;
+                else if (c == "PWR") s.cPwr++;
+                if (alertsOnly && c != "REG" && c != "EVT") continue;
+                if (!CategoryMatches(cats, c)) continue;
+                if (sevSet != null && !sevSet.Contains(sv)) continue;
+                string l = null;
+                if (q != null) {
+                    l = Encoding.UTF8.GetString(d, ls, end - ls);
+                    if (l.ToLowerInvariant().IndexOf(q, StringComparison.Ordinal) < 0) continue;
+                }
+                matchedTotal++;
+                int fi = datas.Count - 1;
+                if (!ring || refStart.Count < keepLast) {
+                    refFile.Add(fi); refStart.Add(ls); refLen.Add(end - ls);
+                } else {
+                    refFile[ringPos] = fi; refStart[ringPos] = ls; refLen[ringPos] = end - ls;
+                    ringPos++;
+                    if (ringPos >= keepLast) ringPos = 0;
+                }
+            }
+        }
+        // Decode only the kept rows, back in chronological order.
+        int keptN = refStart.Count;
+        int rot = (ring && keptN == keepLast) ? ringPos : 0;
+        for (int k = 0; k < keptN; k++) {
+            int idx = (rot + k) % keptN; if (keptN == 0) break;
+            s.Matched.Add(Encoding.UTF8.GetString(datas[refFile[idx]], refStart[idx], refLen[idx]));
+        }
+        if (keepFields) {
+            s.Fields = new List<string[]>(s.Matched.Count);
+            string[] f = new string[8];
+            foreach (string l in s.Matched) {
+                ReadFields(l, f);
+                s.Fields.Add((string[])f.Clone());
+            }
+        }
+        s.MatchedTotal = matchedTotal;
+        return s;
+    }
+
+    static string NormQ(string query) {
+        string q = string.IsNullOrEmpty(query) ? null : query.Trim().ToLowerInvariant();
+        if (q != null && q.Length == 0) q = null;
+        return q;
+    }
+
+    // v6.9: /api/events with time range and/or multi-select categories.
+    public static SysWatchEngine66 QueryEventsRange(string[] files, string category, string query, string severity, bool alertsOnly,
+            int limit, int offset, string date, string today, string[] dates, string generatedAt,
+            string rangeName, string sinceIso, string untilIso, bool historical) {
+        SysWatchEngine66 r = new SysWatchEngine66();
+        string cat;
+        HashSet<string> cats = ParseCategorySet(category, out cat);
+        r.Category = cat;
+        string q = NormQ(query);
+        HashSet<string> sevSet = null;
+        if (!string.IsNullOrEmpty(severity)) {
+            foreach (string sp in severity.Split(',')) {
+                string sv = sp.Trim().ToLowerInvariant();
+                if (sv.Length > 0) {
+                    if (sevSet == null) sevSet = new HashSet<string>();
+                    sevSet.Add(sv);
+                }
+            }
+        }
+        ScanResult s = ScanRange(files, cats, q, sevSet, alertsOnly, sinceIso, untilIso, false, offset + limit);
+        int matchedAll = (int)s.MatchedTotal;
+        r.TotalDay = (int)s.cAll;
+        r.Matched = matchedAll;
+        if (offset < 0) offset = 0;
+        if (limit < 1) limit = 1;
+        int startIdx = s.Matched.Count - 1 - offset;
+        int take = 0;
+        if (startIdx >= 0) take = Math.Min(limit, startIdx + 1);
+        r.Rows = take;
+        StringBuilder sb = new StringBuilder(Math.Max(512, take * 240 + 900));
+        sb.Append("{");
+        sb.Append("\"date\":\"").Append(JsonEsc(date ?? "")).Append("\",");
+        sb.Append("\"today\":\"").Append(JsonEsc(today ?? "")).Append("\",");
+        sb.Append("\"dates\":[");
+        if (dates != null) {
+            for (int di = 0; di < dates.Length; di++) {
+                if (di > 0) sb.Append(',');
+                sb.Append('"').Append(JsonEsc(dates[di] ?? "")).Append('"');
+            }
+        }
+        sb.Append("],");
+        sb.Append("\"category\":\"").Append(JsonEsc(cat)).Append("\",");
+        sb.Append("\"categories\":[");
+        if (cats != null) {
+            string[] cl = cat.Split(',');
+            for (int ci = 0; ci < cl.Length; ci++) { if (ci > 0) sb.Append(','); sb.Append('"').Append(JsonEsc(cl[ci])).Append('"'); }
+        }
+        sb.Append("],");
+        sb.Append("\"range\":\"").Append(JsonEsc(rangeName ?? "")).Append("\",");
+        sb.Append("\"since\":\"").Append(JsonEsc(sinceIso ?? "")).Append("\",");
+        sb.Append("\"until\":\"").Append(JsonEsc(untilIso ?? "")).Append("\",");
+        sb.Append("\"historical\":").Append(historical ? "true" : "false").Append(',');
+        sb.Append("\"files_scanned\":[");
+        if (files != null) {
+            bool first = true;
+            foreach (string fp in files) {
+                if (string.IsNullOrEmpty(fp) || !File.Exists(fp)) continue;
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append('"').Append(JsonEsc(Path.GetFileName(fp))).Append('"');
+            }
+        }
+        sb.Append("],");
+        sb.Append("\"oldest_in_range\":\"").Append(JsonEsc(s.Oldest)).Append("\",");
+        sb.Append("\"newest_in_range\":\"").Append(JsonEsc(s.Newest)).Append("\",");
+        sb.Append("\"query\":\"").Append(JsonEsc(q ?? "")).Append("\",");
+        sb.Append("\"severity\":\"").Append(JsonEsc(severity ?? "")).Append("\",");
+        sb.Append("\"limit\":").Append(limit).Append(',');
+        sb.Append("\"offset\":").Append(offset).Append(',');
+        sb.Append("\"total_day\":").Append(s.cAll).Append(',');
+        sb.Append("\"total_in_range\":").Append(s.cAll).Append(',');
+        sb.Append("\"total_matching\":").Append(matchedAll).Append(',');
+        sb.Append("\"returned\":").Append(take).Append(',');
+        sb.Append("\"counts\":{");
+        sb.Append("\"ALL\":").Append(s.cAll);
+        sb.Append(",\"FILE\":").Append(s.cFile);
+        sb.Append(",\"PROC\":").Append(s.cProc);
+        sb.Append(",\"NET\":").Append(s.cNet);
+        sb.Append(",\"SVC\":").Append(s.cSvc);
+        sb.Append(",\"REG\":").Append(s.cReg);
+        sb.Append(",\"EVT\":").Append(s.cEvt);
+        sb.Append(",\"SYS\":").Append(s.cSys);
+        sb.Append(",\"DEV\":").Append(s.cDev);
+        sb.Append(",\"PWR\":").Append(s.cPwr);
+        sb.Append(",\"ALERTS\":").Append(s.cAlerts);
+        sb.Append("},");
+        sb.Append("\"critical_count\":").Append(s.cCrit).Append(',');
+        sb.Append("\"engine\":\"csharp-v6.9\",");
+        sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
+        sb.Append("\"events\":[");
+        for (int k = 0; k < take; k++) {
+            if (k > 0) sb.Append(',');
+            sb.Append(s.Matched[startIdx - k]);
+        }
+        sb.Append("]}");
+        r.Body = new UTF8Encoding(false).GetBytes(sb.ToString());
+        return r;
+    }
+
+    // v6.9: /api/export with time range and/or multi-select categories. Newest first.
+    public static SysWatchEngine66 BuildRange(string[] files, string format, string category, string query, bool alertsOnly, int limit,
+            string date, string version, string generatedAt, string rangeName, string sinceIso, string untilIso) {
+        SysWatchEngine66 r = new SysWatchEngine66();
+        string cat;
+        HashSet<string> cats = ParseCategorySet(category, out cat);
+        r.Category = cat;
+        string q = NormQ(query);
+        ScanResult s = ScanRange(files, cats, q, null, alertsOnly, sinceIso, untilIso, format == "csv", limit);
+        r.TotalDay = (int)s.cAll;
+        r.Matched = (int)s.MatchedTotal;
+        int take = limit;
+        if (take > s.Matched.Count) take = s.Matched.Count;
+        if (take < 0) take = 0;
+        r.Rows = take;
+        int last = s.Matched.Count - 1;
+        StringBuilder sb = new StringBuilder(Math.Max(256, take * 220));
+        if (format == "csv") {
+            sb.Append("timestamp,category,action,severity,detail,plain_english\r\n");
+            for (int k = 0; k < take; k++) {
+                string[] f = s.Fields[last - k];
+                for (int j = 0; j < 6; j++) {
+                    if (j > 0) sb.Append(',');
+                    CsvField(sb, f[j]);
+                }
+                sb.Append("\r\n");
+            }
+        } else if (format == "jsonl") {
+            for (int k = 0; k < take; k++) {
+                sb.Append(s.Matched[last - k]);
+                sb.Append('\n');
+            }
+        } else {
+            sb.Append("{\n    \"report\": \"SysWatch filtered report\",\n");
+            sb.Append("    \"version\": \"").Append(version).Append("\",\n");
+            sb.Append("    \"date\": \"").Append(JsonEsc(date ?? "")).Append("\",\n");
+            sb.Append("    \"range\": \"").Append(JsonEsc(rangeName ?? "")).Append("\",\n");
+            sb.Append("    \"since\": \"").Append(JsonEsc(sinceIso ?? "")).Append("\",\n");
+            sb.Append("    \"until\": \"").Append(JsonEsc(untilIso ?? "")).Append("\",\n");
+            sb.Append("    \"category\": \"").Append(JsonEsc(cat)).Append("\",\n");
+            sb.Append("    \"query\": \"").Append(JsonEsc(query ?? "")).Append("\",\n");
+            sb.Append("    \"alerts_only\": ").Append(alertsOnly ? "true" : "false").Append(",\n");
+            sb.Append("    \"total_day\": ").Append(r.TotalDay).Append(",\n");
+            sb.Append("    \"exported\": ").Append(take).Append(",\n");
+            sb.Append("    \"generated_at\": \"").Append(generatedAt).Append("\",\n");
+            sb.Append("    \"events\": [");
+            for (int k = 0; k < take; k++) {
+                if (k > 0) sb.Append(',');
+                sb.Append(s.Matched[last - k]);
+            }
+            sb.Append("]\n}\n");
+        }
+        r.Body = new UTF8Encoding(false).GetBytes(sb.ToString());
+        return r;
+    }
 }
 '@ -ErrorAction Stop
     }
@@ -1327,6 +1738,141 @@ function Send-ChunkedBytes {
 }
 
 
+# =====================================================================
+#  v6.9: TIME RANGE + MULTI-SELECT CATEGORIES
+# =====================================================================
+#  /api/events and /api/export accept:
+#    range=15m | 1h | today | yesterday | custom   (custom uses since / until)
+#    since=<ISO or yyyy-MM-ddTHH:mm>  until=<ISO or yyyy-MM-ddTHH:mm>
+#    category=PROC,NET,...   (comma list; ALERTS = REG + EVT)
+#  Without range/since/until/multi category the old single-day path is used.
+
+function ConvertTo-RangeTime {
+    param([string]$Text)
+    if (-not $Text) { return $null }
+    $t = $Text.Trim()
+    if (-not $t) { return $null }
+    $dto = [datetimeoffset]::MinValue
+    $styles = [System.Globalization.DateTimeStyles]::AssumeLocal
+    if ([datetimeoffset]::TryParse($t, [System.Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$dto)) { return $dto }
+    $n = 0L
+    if ($t -match '^\d{10,13}$' -and [long]::TryParse($t, [ref]$n)) {
+        try {
+            if ($t.Length -ge 13) { return [datetimeoffset]::FromUnixTimeMilliseconds($n).ToLocalTime() }
+            return [datetimeoffset]::FromUnixTimeSeconds($n).ToLocalTime()
+        } catch { return $null }
+    }
+    return $null
+}
+
+function Format-RangeIso {
+    param($Dto)
+    if ($null -eq $Dto) { return '' }
+    return ([datetimeoffset]$Dto).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+}
+
+# Returns $null when the request does not use v6.9 range / multi-category features.
+# Otherwise: active, range, since, until (DateTimeOffset or $null), since_iso, until_iso,
+#            historical, files, date, multi, error
+function Resolve-EventRange {
+    param($Query)
+    $rangeRaw = (Get-QueryValue $Query 'range' '').Trim().ToLowerInvariant()
+    $sinceRaw = (Get-QueryValue $Query 'since' '').Trim()
+    if (-not $sinceRaw) { $sinceRaw = (Get-QueryValue $Query 'from' '').Trim() }
+    $untilRaw = (Get-QueryValue $Query 'until' '').Trim()
+    if (-not $untilRaw) { $untilRaw = (Get-QueryValue $Query 'to' '').Trim() }
+    $catRaw = (Get-QueryValue $Query 'category' 'ALL').Trim().ToUpperInvariant()
+    $multi = ($catRaw -match '[,|;]')
+    if (-not $rangeRaw -and -not $sinceRaw -and -not $untilRaw -and -not $multi) { return $null }
+
+    $now = [datetimeoffset](Get-Date)
+    $todayStart = [datetimeoffset]::new($now.Year, $now.Month, $now.Day, 0, 0, 0, $now.Offset)
+    $range = $rangeRaw
+    if ($range -eq 'last15' -or $range -eq 'last15m' -or $range -eq '15min' -or $range -eq 'last-15-min') { $range = '15m' }
+    if ($range -eq 'hour' -or $range -eq 'last1h' -or $range -eq '60m' -or $range -eq 'last-hour') { $range = '1h' }
+    if ($range -eq 'live' -or $range -eq 'all' -or $range -eq 'day') { $range = '' }
+    if (-not $range -and ($sinceRaw -or $untilRaw)) { $range = 'custom' }
+
+    $since = $null; $until = $null; $err = ''
+    $hist = $false
+    switch ($range) {
+        '15m' { $since = $now.AddMinutes(-15); $until = $null }
+        '1h'  { $since = $now.AddHours(-1); $until = $null }
+        'today' { $since = $todayStart; $until = $null }
+        'yesterday' { $since = $todayStart.AddDays(-1); $until = $todayStart.AddSeconds(-1); $hist = $true }
+        'custom' {
+            if ($sinceRaw) {
+                $since = ConvertTo-RangeTime $sinceRaw
+                if ($null -eq $since) { $err = 'Could not read the start time (since). Use a date and time like 2026-12-28T09:00.' }
+            }
+            if ($untilRaw) {
+                $until = ConvertTo-RangeTime $untilRaw
+                if ($null -eq $until) { $err = 'Could not read the end time (until). Use a date and time like 2026-12-28T10:00.' }
+                elseif ($untilRaw -match '^\d{4}-\d{2}-\d{2}$') { $until = $until.AddDays(1).AddSeconds(-1) }
+                elseif ($untilRaw -match 'T\d{2}:\d{2}$' -or $untilRaw -match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$') { $until = $until.AddSeconds(59) }
+            }
+            if ($null -ne $since -and $null -ne $until -and $until -lt $since) { $tmp = $since; $since = $until; $until = $tmp }
+            if ($null -ne $until -and $until -lt $now.AddMinutes(-1)) { $hist = $true }
+            if ($null -eq $since -and $null -eq $until -and -not $err) { $range = '' }
+        }
+        '' { }
+        default { $err = 'Unknown range. Use range=15m, 1h, today, yesterday or custom (with since / until).' }
+    }
+
+    $today = $now.ToString('yyyy-MM-dd')
+    $files = New-Object System.Collections.ArrayList
+    $dateLabel = $today
+    if ($range) {
+        # Pick the daily files that can hold events in [since, until].
+        $firstDay = $todayStart
+        if ($null -ne $since) { $firstDay = [datetimeoffset]::new($since.Year, $since.Month, $since.Day, 0, 0, 0, $since.Offset) }
+        else {
+            $datesAll = @(Get-LogDates)
+            if ($datesAll.Count -gt 0) {
+                $od = [datetime]::ParseExact($datesAll[$datesAll.Count - 1], 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
+                $firstDay = [datetimeoffset]::new($od.Year, $od.Month, $od.Day, 0, 0, 0, $now.Offset)
+            }
+        }
+        $lastDay = $todayStart
+        if ($null -ne $until -and $until -lt $todayStart) { $lastDay = [datetimeoffset]::new($until.Year, $until.Month, $until.Day, 0, 0, 0, $until.Offset) }
+        # A daily file is named by the day it was written; include one neighbour day on each
+        # side so events written right around midnight are not missed (time filter still applies).
+        # Daily files are named by the day they were written, and a new day's file can start
+        # with a few events stamped just before midnight, so include the day after the range end.
+        # The scan stops early once timestamps pass 'until', so that extra file costs almost nothing.
+        $d = $firstDay
+        $end = $lastDay.AddDays(1)
+        if ($end -gt $todayStart) { $end = $todayStart }
+        $guard = 0
+        while ($d -le $end -and $guard -lt 400) {
+            $f = Join-Path $LogPath ('syswatch-' + $d.ToString('yyyy-MM-dd') + '.jsonl')
+            if (Test-Path -LiteralPath $f -PathType Leaf) { [void]$files.Add($f) }
+            $d = $d.AddDays(1)
+            $guard++
+        }
+        if ($null -ne $since) { $dateLabel = $since.ToString('yyyy-MM-dd') }
+    } else {
+        # Multi-select categories on one day (the normal date picker).
+        $date = Get-QueryValue $Query 'date' $today
+        if (-not $date -or $date -notmatch '^\d{4}-\d{2}-\d{2}$') { $date = $today }
+        $dateLabel = $date
+        $dd = [datetime]::ParseExact($date, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
+        foreach ($off in @(-1, 0, 1)) {
+            $f = Join-Path $LogPath ('syswatch-' + $dd.AddDays($off).ToString('yyyy-MM-dd') + '.jsonl')
+            if ($off -eq 0) { if (Test-Path -LiteralPath $f -PathType Leaf) { [void]$files.Add($f) }; continue }
+        }
+        # Only the chosen day: keep old single-day semantics for multi-select without a range.
+        $files = New-Object System.Collections.ArrayList
+        [void]$files.Add((Join-Path $LogPath ('syswatch-' + $date + '.jsonl')))
+        if ($date -ne $today) { $hist = $true }
+    }
+    return [ordered]@{
+        active = $true; range = $range; since = $since; until = $until
+        since_iso = (Format-RangeIso $since); until_iso = (Format-RangeIso $until)
+        historical = $hist; files = [string[]]@($files.ToArray()); date = $dateLabel; multi = $multi; error = $err
+    }
+}
+
 # v6.8: fast C#-powered /api/events handler (falls back to Get-EventsResponse only if C# failed to load).
 function Send-EventsFast {
     param($Context, $Query)
@@ -1354,10 +1900,30 @@ function Send-EventsFast {
         $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
         $dates = [string[]]@(Get-LogDates)
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+        # v6.9: time range and/or multi-select categories.
+        $rg = $null
+        try { $rg = Resolve-EventRange $Query } catch { $rg = $null }
+        if ($null -ne $rg) {
+            if ($rg.error) {
+                Send-Json $Context 400 ([ordered]@{ ok = $false; error = [string]$rg.error })
+                return
+            }
+            try {
+                $r = [SysWatchEngine66]::QueryEventsRange([string[]]$rg.files, $category, $q, $sev, $alertsOnly, $limit, $offset, [string]$rg.date, $today, $dates, $gen, [string]$rg.range, [string]$rg.since_iso, [string]$rg.until_iso, [bool]$rg.historical)
+                $sw.Stop()
+                try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v6.9' } catch { }
+                try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
+                Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
+                return
+            } catch {
+                Send-Json $Context 500 ([ordered]@{ ok = $false; error = ('Range query failed: ' + $_.Exception.Message) })
+                return
+            }
+        }
         try {
             $r = [SysWatchEngine66]::QueryEvents($file, $category, $q, $sev, $alertsOnly, $limit, $offset, $date, $today, $dates, $gen)
             $sw.Stop()
-            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v6.8' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v6.9' } catch { }
             try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
             Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
             return
@@ -1581,9 +2147,21 @@ function Send-Export {
         $alertsOnly = ($alertsOnlyText -eq '1' -or $alertsOnlyText -eq 'true' -or $alertsOnlyText -eq 'yes')
         $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+        # v6.9: time range and/or multi-select categories.
+        $rg = $null
+        try { $rg = Resolve-EventRange $Query } catch { $rg = $null }
+        if ($null -ne $rg -and $rg.error) {
+            Send-Text $Context 400 ([string]$rg.error)
+            return
+        }
         $done = $false
         try {
-            $r = [SysWatchEngine66]::Build($file, $format, $category, $q, $alertsOnly, $limit, $date, $script:Version, $gen)
+            if ($null -ne $rg) {
+                $r = [SysWatchEngine66]::BuildRange([string[]]$rg.files, $format, $category, $q, $alertsOnly, $limit, [string]$rg.date, $script:Version, $gen, [string]$rg.range, [string]$rg.since_iso, [string]$rg.until_iso)
+                if ($rg.range) { $date = ([string]$rg.range) }
+            } else {
+                $r = [SysWatchEngine66]::Build($file, $format, $category, $q, $alertsOnly, $limit, $date, $script:Version, $gen)
+            }
             $done = $true
         } catch {
             $done = $false
@@ -1598,7 +2176,7 @@ function Send-Export {
             try { $Context.Response.Headers['X-SysWatch-Export-Rows'] = [string]$r.Rows } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Matched'] = [string]$r.Matched } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v6.8' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v6.9' } catch { }
             Send-ChunkedBytes $Context 200 $type ([byte[]]$r.Body)
             return
         }
@@ -1764,7 +2342,7 @@ function Get-StatusResponse {
             $resp['disk_guard']['rotation_status'] = $span.rotation_status
         }
     } catch { }
-    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v6.8' } else { 'powershell' })
+    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v6.9' } else { 'powershell' })
     return $resp
 }
 
@@ -3191,7 +3769,7 @@ function Send-SessionBundle {
     $sw.Stop()
     try { $Context.Response.Headers['X-SysWatch-Session-Events'] = [string]$r.SessionEvents } catch { }
     try { $Context.Response.Headers['X-SysWatch-Session-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v6.8' } catch { }
+    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v6.9' } catch { }
     if ($format -eq 'jsonl') {
         try { $Context.Response.Headers['Content-Disposition'] = 'attachment; filename="syswatch-session-' + $stamp + '.jsonl"' } catch { }
         Send-ChunkedBytes $Context 200 'application/x-ndjson; charset=utf-8' ($Utf8.GetBytes([string]$r.SessionJsonl))
@@ -3500,13 +4078,266 @@ function Send-DailyDigest {
     Send-Json $Context 200 $out
 }
 
+# =====================================================================
+#  v6.9: SAVED VIEWS  (state\saved-views.json)
+# =====================================================================
+#  GET  /api/saved-views   list saved views (seeds 3 starter views if the file is missing)
+#  POST /api/saved-views   op = add | rename | delete   (localhost dashboard only,
+#                          needs the X-SysWatch-Control: 1 header)
+#  A view stores: name, range (live|15m|1h|today|yesterday|custom|date), since, until,
+#  date, categories (multi-select list) and q (keyword).
+
+$script:SavedViewsMax = 50
+
+function Get-SavedViewsFile { return (Join-Path $StatePath 'saved-views.json') }
+
+function Get-StarterSavedViews {
+    $now = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+    return @(
+        [ordered]@{ id = 'sv-starter-usb-today'; name = 'USB activity today'; range = 'today'; since = ''; until = ''; date = ''; categories = @('DEV'); q = ''; starter = $true; created_at = $now; updated_at = $now },
+        [ordered]@{ id = 'sv-starter-net-chrome'; name = 'Network by chrome'; range = 'today'; since = ''; until = ''; date = ''; categories = @('NET'); q = 'chrome'; starter = $true; created_at = $now; updated_at = $now },
+        [ordered]@{ id = 'sv-starter-alerts-hour'; name = 'Alerts in the last hour'; range = '1h'; since = ''; until = ''; date = ''; categories = @('ALERTS'); q = ''; starter = $true; created_at = $now; updated_at = $now }
+    )
+}
+
+function ConvertTo-SavedView {
+    param($V)
+    $cats = @()
+    foreach ($c in @(Get-Prop $V 'categories')) {
+        $cc = ([string]$c).Trim().ToUpperInvariant()
+        if ($cc -and $cats -notcontains $cc) { $cats += $cc }
+    }
+    return [ordered]@{
+        id = [string](Get-Prop $V 'id')
+        name = [string](Get-Prop $V 'name')
+        range = [string](Get-Prop $V 'range')
+        since = [string](Get-Prop $V 'since')
+        until = [string](Get-Prop $V 'until')
+        date = [string](Get-Prop $V 'date')
+        categories = @($cats)
+        q = [string](Get-Prop $V 'q')
+        starter = [bool](Get-Prop $V 'starter')
+        created_at = [string](Get-Prop $V 'created_at')
+        updated_at = [string](Get-Prop $V 'updated_at')
+    }
+}
+
+function Read-SavedViews {
+    $file = Get-SavedViewsFile
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        $seed = @(Get-StarterSavedViews)
+        try { Save-SavedViews $seed } catch { }
+        return $seed
+    }
+    $views = @()
+    try {
+        $text = Read-SharedText $file
+        if ($text -and $text.Trim()) {
+            $doc = $text | ConvertFrom-Json
+            $src = $doc
+            if ($doc -and $doc.PSObject.Properties['views']) { $src = $doc.views }
+            foreach ($v in @($src)) {
+                if ($null -eq $v) { continue }
+                $sv = ConvertTo-SavedView $v
+                if (-not $sv.id -or -not $sv.name) { continue }
+                $views += $sv
+            }
+        }
+    } catch { $views = @() }
+    return @($views)
+}
+
+function Save-SavedViews {
+    param($Views)
+    if (-not (Test-Path -LiteralPath $StatePath -PathType Container)) { New-Item -ItemType Directory -Path $StatePath -Force | Out-Null }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('{' + [char]10 + '  "version": 1,' + [char]10 + '  "updated_at": ' + (ConvertTo-JsonAsciiString (([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz"))) + ',' + [char]10 + '  "views": [')
+    $arr = @($Views)
+    for ($i = 0; $i -lt $arr.Count; $i++) {
+        $v = $arr[$i]
+        if ($i -gt 0) { [void]$sb.Append(',') }
+        $cats = @($v.categories | ForEach-Object { ConvertTo-JsonAsciiString ([string]$_) })
+        [void]$sb.Append([char]10 + '    { "id": ' + (ConvertTo-JsonAsciiString ([string]$v.id)) +
+            ', "name": ' + (ConvertTo-JsonAsciiString ([string]$v.name)) +
+            ', "range": ' + (ConvertTo-JsonAsciiString ([string]$v.range)) +
+            ', "since": ' + (ConvertTo-JsonAsciiString ([string]$v.since)) +
+            ', "until": ' + (ConvertTo-JsonAsciiString ([string]$v.until)) +
+            ', "date": ' + (ConvertTo-JsonAsciiString ([string]$v.date)) +
+            ', "categories": [' + ($cats -join ', ') + ']' +
+            ', "q": ' + (ConvertTo-JsonAsciiString ([string]$v.q)) +
+            ', "starter": ' + $(if ($v.starter) { 'true' } else { 'false' }) +
+            ', "created_at": ' + (ConvertTo-JsonAsciiString ([string]$v.created_at)) +
+            ', "updated_at": ' + (ConvertTo-JsonAsciiString ([string]$v.updated_at)) + ' }')
+    }
+    if ($arr.Count -gt 0) { [void]$sb.Append([char]10 + '  ') }
+    [void]$sb.Append(']' + [char]10 + '}' + [char]10)
+    $file = Get-SavedViewsFile
+    $tmp = $file + '.tmp'
+    [System.IO.File]::WriteAllText($tmp, $sb.ToString(), $Utf8)
+    for ($attempt = 1; $attempt -le 10; $attempt++) {
+        try {
+            if ([System.IO.File]::Exists($file)) {
+                try { [System.IO.File]::Replace($tmp, $file, [NullString]::Value) }
+                catch [System.PlatformNotSupportedException] { [System.IO.File]::Delete($file); [System.IO.File]::Move($tmp, $file) }
+            } else {
+                [System.IO.File]::Move($tmp, $file)
+            }
+            return
+        } catch {
+            if ($attempt -eq 10) { throw }
+            Start-Sleep -Milliseconds 30
+        }
+    }
+}
+
+function Get-SavedViewSummary {
+    param($V)
+    $r = [string]$V.range
+    $when = switch ($r) {
+        '15m' { 'last 15 minutes' }
+        '1h' { 'last hour' }
+        'today' { 'today' }
+        'yesterday' { 'yesterday' }
+        'custom' { 'from ' + $(if ($V.since) { ([string]$V.since) -replace 'T', ' ' } else { 'the start' }) + ' to ' + $(if ($V.until) { ([string]$V.until) -replace 'T', ' ' } else { 'now' }) }
+        'date' { 'on ' + [string]$V.date }
+        default { 'live (today)' }
+    }
+    $names = @{ PROC = 'Process'; NET = 'Network'; FILE = 'File'; DEV = 'Devices'; SVC = 'Services'; PWR = 'Power'; ALERTS = 'Alerts'; SYS = 'System'; REG = 'Registry'; EVT = 'Events' }
+    $cats = @($V.categories)
+    $what = 'all events'
+    if ($cats.Count -gt 0 -and $cats -notcontains 'ALL') { $what = (($cats | ForEach-Object { if ($names.ContainsKey($_)) { $names[$_] } else { $_ } }) -join ' + ') + ' events' }
+    $txt = $what + ', ' + $when
+    if ($V.q) { $txt += ', keyword "' + [string]$V.q + '"' }
+    return $txt
+}
+
+function Get-SavedViewsResponse {
+    param([string]$Message = '')
+    $views = @(Read-SavedViews)
+    $out = @()
+    foreach ($v in $views) {
+        $o = [ordered]@{}
+        foreach ($k in $v.Keys) { $o[$k] = $v[$k] }
+        $o['summary'] = Get-SavedViewSummary $v
+        $out += $o
+    }
+    return [ordered]@{
+        ok = $true; version = $script:Version; file = (Get-SavedViewsFile)
+        count = $views.Count; max = $script:SavedViewsMax
+        views = @($out); message = $Message
+    }
+}
+
+function Test-SavedViewName {
+    param([string]$Name)
+    if (-not $Name) { return 'Please type a name for this view, for example "USB activity today".' }
+    if ($Name.Length -gt 60) { return 'The view name is too long (60 characters max).' }
+    if ($Name -match '[\x00-\x1f\x7f<>]') { return 'The view name contains characters that are not allowed.' }
+    return ''
+}
+
+function ConvertTo-SavedViewCategories {
+    param($Value)
+    $list = @()
+    $items = @()
+    if ($Value -is [string]) { $items = @($Value -split '[,|; ]+') } else { $items = @($Value) }
+    foreach ($c in $items) {
+        $cc = ([string]$c).Trim().ToUpperInvariant()
+        if (-not $cc -or $cc -eq 'ALL') { continue }
+        if ($cc -eq 'DEVICE' -or $cc -eq 'DEVICES') { $cc = 'DEV' }
+        if ($cc -eq 'SERVICE' -or $cc -eq 'SERVICES') { $cc = 'SVC' }
+        if ($cc -eq 'POWER') { $cc = 'PWR' }
+        if ($cc -eq 'PROCESS') { $cc = 'PROC' }
+        if ($cc -eq 'NETWORK') { $cc = 'NET' }
+        if (@('PROC', 'NET', 'FILE', 'DEV', 'SVC', 'PWR', 'ALERTS', 'SYS', 'REG', 'EVT') -notcontains $cc) { continue }
+        if ($list -notcontains $cc) { $list += $cc }
+    }
+    return @($list)
+}
+
+function Invoke-SavedViewsChange {
+    param([string]$Body)
+    $req = $null
+    try { if ($Body -and $Body.Trim()) { $req = $Body | ConvertFrom-Json } } catch { $req = $null }
+    if ($null -eq $req) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Send a JSON body, for example {"op":"add","name":"USB activity today","range":"today","categories":["DEV"]}.' } } }
+    $op = ([string](Get-Prop $req 'op')).Trim().ToLowerInvariant()
+    if (-not $op) { $op = ([string](Get-Prop $req 'action')).Trim().ToLowerInvariant() }
+    if ($op -eq 'remove') { $op = 'delete' }
+    if ($op -eq 'save' -or $op -eq 'create') { $op = 'add' }
+    if (@('add', 'rename', 'delete') -notcontains $op) {
+        return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Unknown op. Use add, rename or delete.' } }
+    }
+    $views = @(Read-SavedViews)
+    $now = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+    $msg = ''
+    if ($op -eq 'add') {
+        $name = ([string](Get-Prop $req 'name')).Trim()
+        $bad = Test-SavedViewName $name
+        if ($bad) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = $bad } } }
+        foreach ($v in $views) { if (([string]$v.name) -ieq $name) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = ('A saved view named "' + $name + '" already exists. Pick another name.') } } } }
+        if ($views.Count -ge $script:SavedViewsMax) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = ('You can save at most ' + $script:SavedViewsMax + ' views. Delete one first.') } } }
+        $range = ([string](Get-Prop $req 'range')).Trim().ToLowerInvariant()
+        if (-not $range) { $range = 'live' }
+        if (@('live', '15m', '1h', 'today', 'yesterday', 'custom', 'date') -notcontains $range) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Unknown range. Use live, 15m, 1h, today, yesterday, custom or date.' } } }
+        $since = ([string](Get-Prop $req 'since')).Trim()
+        $until = ([string](Get-Prop $req 'until')).Trim()
+        $date = ([string](Get-Prop $req 'date')).Trim()
+        if ($range -eq 'custom') {
+            if (-not $since -and -not $until) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'A custom range needs a start or end time.' } } }
+            if ($since -and $null -eq (ConvertTo-RangeTime $since)) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Could not read the custom start time.' } } }
+            if ($until -and $null -eq (ConvertTo-RangeTime $until)) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Could not read the custom end time.' } } }
+        } else { $since = ''; $until = '' }
+        if ($range -eq 'date') {
+            if ($date -notmatch '^\d{4}-\d{2}-\d{2}$') { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'A date view needs date=YYYY-MM-DD.' } } }
+        } else { $date = '' }
+        $cats = @(ConvertTo-SavedViewCategories (Get-Prop $req 'categories'))
+        if ($cats.Count -eq 0 -and (Get-Prop $req 'category')) { $cats = @(ConvertTo-SavedViewCategories (Get-Prop $req 'category')) }
+        $q = ([string](Get-Prop $req 'q')).Trim()
+        if ($q.Length -gt 100) { $q = $q.Substring(0, 100) }
+        $q = ($q -replace '[\x00-\x1f\x7f]', '')
+        $id = 'sv-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+        $views += [ordered]@{ id = $id; name = $name; range = $range; since = $since; until = $until; date = $date; categories = @($cats); q = $q; starter = $false; created_at = $now; updated_at = $now }
+        $msg = 'Saved view "' + $name + '".'
+    } else {
+        $id = ([string](Get-Prop $req 'id')).Trim()
+        $byName = ([string](Get-Prop $req 'name')).Trim()
+        $idx = -1
+        for ($i = 0; $i -lt $views.Count; $i++) {
+            if ($id -and ([string]$views[$i].id) -eq $id) { $idx = $i; break }
+            if (-not $id -and $byName -and ([string]$views[$i].name) -ieq $byName -and $op -eq 'delete') { $idx = $i; break }
+        }
+        if ($idx -lt 0) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'That saved view was not found. Refresh the list and try again.' } } }
+        if ($op -eq 'rename') {
+            $newName = ([string](Get-Prop $req 'new_name')).Trim()
+            if (-not $newName -and $id) { $newName = $byName }
+            $bad = Test-SavedViewName $newName
+            if ($bad) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = $bad } } }
+            for ($i = 0; $i -lt $views.Count; $i++) { if ($i -ne $idx -and ([string]$views[$i].name) -ieq $newName) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = ('A saved view named "' + $newName + '" already exists.') } } } }
+            $old = [string]$views[$idx].name
+            $views[$idx].name = $newName
+            $views[$idx].updated_at = $now
+            $msg = 'Renamed "' + $old + '" to "' + $newName + '".'
+        } else {
+            $old = [string]$views[$idx].name
+            $kept = @()
+            for ($i = 0; $i -lt $views.Count; $i++) { if ($i -ne $idx) { $kept += $views[$i] } }
+            $views = @($kept)
+            $msg = 'Deleted saved view "' + $old + '".'
+        }
+    }
+    try { Save-SavedViews @($views) } catch {
+        return [ordered]@{ code = 500; body = [ordered]@{ ok = $false; error = ('Could not save the saved views: ' + $_.Exception.Message) } }
+    }
+    return [ordered]@{ code = 200; body = (Get-SavedViewsResponse $msg) }
+}
+
 function Handle-Request {
     param($Context)
     $req = $Context.Request
     $path = $req.Url.AbsolutePath
     if ($req.HttpMethod -eq 'POST') {
         # v6 control endpoints (localhost dashboard only).
-        $control = @('/api/logger/start', '/api/logger/stop', '/api/logs/prune', '/api/watch-rules', '/api/watched-folders', '/api/daily-digest')
+        $control = @('/api/logger/start', '/api/logger/stop', '/api/logs/prune', '/api/watch-rules', '/api/watched-folders', '/api/daily-digest', '/api/saved-views')
         if ($control -notcontains $path) {
             Send-Text $Context 405 'POST is only supported for the logger and cleanup buttons.'
             return
@@ -3532,6 +4363,13 @@ function Handle-Request {
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $wf = Invoke-WatchedFoldersChange $bodyText
             Send-Json $Context ([int]$wf.code) $wf.body
+            return
+        } elseif ($path -eq '/api/saved-views') {
+            # v6.9: add / rename / delete a saved view.
+            $bodyText = ''
+            try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
+            $sv = Invoke-SavedViewsChange $bodyText
+            Send-Json $Context ([int]$sv.code) $sv.body
             return
         } elseif ($path -eq '/api/daily-digest') {
             # v6.8: refresh and save the Daily Log Digest now.
@@ -3587,6 +4425,10 @@ function Handle-Request {
     }
     if ($path -eq '/api/watched-folders') {
         Send-Json $Context 200 (Get-WatchedFoldersResponse)
+        return
+    }
+    if ($path -eq '/api/saved-views') {
+        Send-Json $Context 200 (Get-SavedViewsResponse)
         return
     }
     if ($path -eq '/api/daily-digest') {
