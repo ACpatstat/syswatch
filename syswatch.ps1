@@ -199,7 +199,7 @@ $script:StopFlagFile = $null
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v6.5'
+$script:Version = 'v6.6'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
@@ -546,7 +546,8 @@ function Write-Event {
         [string]$Tag,       # FILE / PROC / NET / SVC / REG / EVT
         [string]$Action,    # CREATED, STARTED, CONNECT, ...
         [string]$Detail,
-        [datetime]$Time = (Get-Date)
+        [datetime]$Time = (Get-Date),
+        $Extra = $null
     )
 
     $script:Counts[$Tag] = $script:Counts[$Tag] + 1
@@ -580,7 +581,7 @@ function Write-Event {
 
     # v4: the automatic daily logs keep every event, even hidden or paused ones.
     try {
-        Write-DailyLog $Tag $Action $Detail $Time
+        Write-DailyLog $Tag $Action $Detail $Time $Extra
     } catch {
         # A log problem must never stop the monitor.
     }
@@ -982,16 +983,97 @@ function Format-Process {
     return $text
 }
 
+# v6.6: per-PID parent + sanitized command-line cache (queried only for newly started PIDs).
+$script:ProcMetaCache = @{}
+
+function Sanitize-CommandLine {
+    param([string]$CmdLine)
+    if (-not $CmdLine) { return '' }
+    $t = [regex]::Replace($CmdLine, '[\r\n\t]+', ' ').Trim()
+    if (-not $t) { return '' }
+    # Redact secret/token values after common flags and key=value patterns.
+    $t = [regex]::Replace($t, '(?i)(--(?:password|passwd|token|api[-_]?key|secret)|(?<=\s)-p)(?:\s*=\s*|\s+)("[^"]*"|\x27[^\x27]*\x27|\S+)', '$1 [REDACTED]')
+    $t = [regex]::Replace($t, '(?i)(Bearer\s+)([A-Za-z0-9\-._~+/]+=*)', '$1[REDACTED]')
+    $t = [regex]::Replace($t, '(?i)(Authorization\s*:\s*)(?:"[^"]*"|\x27[^\x27]*\x27|\S+(?:\s+\S+)?)', '$1[REDACTED]')
+    $t = [regex]::Replace($t, '(?i)((?:api[-_]?key|apikey|token|password|passwd|secret)\s*=\s*)(?:"[^"]*"|\x27[^\x27]*\x27|[^\s&;]+)', '$1[REDACTED]')
+    if ($t.Length -gt 220) { $t = $t.Substring(0, 217) + '...' }
+    return $t
+}
+
+function Resolve-ParentProcessName {
+    param([int]$ParentPid, $Snap)
+    if ($ParentPid -eq 0) { return 'System Idle' }
+    if ($ParentPid -eq 4) { return 'System' }
+    if ($Snap -and $Snap.ContainsKey($ParentPid)) { return [string]$Snap[$ParentPid].Name }
+    if ($script:PidNames -and $script:PidNames.ContainsKey($ParentPid)) { return [string]$script:PidNames[$ParentPid] }
+    try {
+        $pp = Get-Process -Id $ParentPid -ErrorAction SilentlyContinue
+        if ($pp -and $pp.ProcessName) { return [string]$pp.ProcessName }
+    } catch { }
+    return ''
+}
+
+function Initialize-ProcessMetaCache {
+    param($Snap)
+    $script:ProcMetaCache = @{}
+    try {
+        $rows = Get-CimInstance -ClassName Win32_Process -Property ProcessId, ParentProcessId, CommandLine, Name -ErrorAction Stop
+        foreach ($row in $rows) {
+            $id = [int]$row.ProcessId
+            $ppid = [int]$row.ParentProcessId
+            $pname = Resolve-ParentProcessName $ppid $Snap
+            $cmd = Sanitize-CommandLine ([string]$row.CommandLine)
+            $script:ProcMetaCache[$id] = @{ parent_pid = $ppid; parent_name = $pname; command_line = $cmd }
+        }
+    } catch { }
+}
+
+function Get-ProcessMetaByPid {
+    param([int]$ProcId, $Snap)
+    if ($script:ProcMetaCache.ContainsKey($ProcId)) { return $script:ProcMetaCache[$ProcId] }
+    $meta = $null
+    try {
+        $row = Get-CimInstance -ClassName Win32_Process -Filter ('ProcessId = ' + $ProcId) -Property ProcessId, ParentProcessId, CommandLine, Name -ErrorAction Stop | Select-Object -First 1
+        if ($row) {
+            $ppid = [int]$row.ParentProcessId
+            $pname = Resolve-ParentProcessName $ppid $Snap
+            $cmd = Sanitize-CommandLine ([string]$row.CommandLine)
+            $meta = @{ parent_pid = $ppid; parent_name = $pname; command_line = $cmd }
+        }
+    } catch { }
+    if ($meta) { $script:ProcMetaCache[$ProcId] = $meta }
+    return $meta
+}
+
+function Build-ProcessExtra {
+    param($Meta)
+    if (-not $Meta) { return $null }
+    $ex = @{}
+    if ($null -ne $Meta.parent_pid -and [int]$Meta.parent_pid -gt 0) { $ex['parent_pid'] = [int]$Meta.parent_pid }
+    if ($Meta.parent_name) { $ex['parent_name'] = [string]$Meta.parent_name }
+    if ($Meta.command_line) { $ex['command_line'] = [string]$Meta.command_line }
+    if ($ex.Count -eq 0) { return $null }
+    return $ex
+}
+
 function Compare-Processes {
     param($Old, $New)
     foreach ($procId in $New.Keys) {
         if (-not $Old.ContainsKey($procId)) {
-            Write-Event 'PROC' 'STARTED' (Format-Process $New[$procId])
+            $meta = Get-ProcessMetaByPid $procId $New
+            $extra = Build-ProcessExtra $meta
+            Write-Event 'PROC' 'STARTED' (Format-Process $New[$procId]) -Extra $extra
         }
     }
     foreach ($procId in $Old.Keys) {
         if (-not $New.ContainsKey($procId)) {
-            Write-Event 'PROC' 'STOPPED' (Format-Process $Old[$procId])
+            $meta = $null
+            if ($script:ProcMetaCache.ContainsKey($procId)) {
+                $meta = $script:ProcMetaCache[$procId]
+                $script:ProcMetaCache.Remove($procId)
+            }
+            $extra = Build-ProcessExtra $meta
+            Write-Event 'PROC' 'STOPPED' (Format-Process $Old[$procId]) -Extra $extra
         }
     }
 }
@@ -2196,7 +2278,7 @@ function Update-DailyLogFlush {
 
 # Queue one event for today's JSONL file (written in batches, v6.2).
 function Write-DailyLog {
-    param([string]$Tag, [string]$Action, [string]$Detail, [datetime]$Time)
+    param([string]$Tag, [string]$Action, [string]$Detail, [datetime]$Time, $Extra = $null)
     if (-not $script:DailyLogOk) { return }
     try {
         $day = (Get-Date).ToString('yyyy-MM-dd')     # today's date -> rotates at midnight
@@ -2211,7 +2293,7 @@ function Write-DailyLog {
         $det   = ''
         if ($Detail) { $det = [string]$Detail }
 
-        $obj = [pscustomobject][ordered]@{
+        $rec = [ordered]@{
             timestamp     = $stamp
             category      = $Tag
             action        = $Action
@@ -2219,6 +2301,12 @@ function Write-DailyLog {
             detail        = $det
             plain_english = $plain
         }
+        if ($Extra) {
+            if ($Extra.Contains('parent_pid') -and $null -ne $Extra['parent_pid']) { $rec['parent_pid'] = [int]$Extra['parent_pid'] }
+            if ($Extra.Contains('parent_name') -and $Extra['parent_name']) { $rec['parent_name'] = [string]$Extra['parent_name'] }
+            if ($Extra.Contains('command_line') -and $Extra['command_line']) { $rec['command_line'] = [string]$Extra['command_line'] }
+        }
+        $obj = [pscustomobject]$rec
         $line = ConvertTo-Json -InputObject $obj -Depth 3 -Compress
         [void]$script:JsonlBuffer.Append($line + "`n")
         $script:JsonlBufferLines++
@@ -2862,7 +2950,7 @@ try {
     # Baseline snapshots: we only report CHANGES compared to these.
     # Each baseline is guarded so one failing source cannot stop the others.
     $prevProc = @{}
-    try { $prevProc = Get-ProcessSnapshot } catch { Write-Notice ("Process snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'PROC' ("Process snapshot failed: " + $_.Exception.Message) }
+    try { $prevProc = Get-ProcessSnapshot; Initialize-ProcessMetaCache $prevProc } catch { Write-Notice ("Process snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'PROC' ("Process snapshot failed: " + $_.Exception.Message) }
     $prevNet = $null
     try { $prevNet = Get-NetworkSnapshot } catch { Write-Notice ("Network snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'NET' ("Network snapshot failed: " + $_.Exception.Message) }
     $prevSvc = @{}
