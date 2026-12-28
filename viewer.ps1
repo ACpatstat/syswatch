@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v6.5 live web dashboard server (localhost only).
+    SysWatch v6.6 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -61,7 +61,7 @@ param(
     [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v6.5'
+$script:Version = 'v6.6'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -257,7 +257,7 @@ function ConvertTo-CsvField {
 # finishes in well under a second instead of timing out.
 $script:ExportScanReady = $false
 try {
-    if (-not ('SysWatchExport64' -as [type])) {
+    if (-not ('SysWatchEngine66' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
 using System.IO;
@@ -265,7 +265,7 @@ using System.Text;
 using System.Collections.Generic;
 using System.Globalization;
 
-public class SysWatchExport64 {
+public class SysWatchEngine66 {
     public byte[] Body = new byte[0];
     public int Rows = 0;
     public int Matched = 0;
@@ -309,10 +309,10 @@ public class SysWatchExport64 {
         return sb.ToString();
     }
 
-    // Read the 6 known string fields of one flat JSON event line.
-    // out fields: 0 timestamp, 1 category, 2 action, 3 severity, 4 detail, 5 plain_english
+    // Read known string fields of one flat JSON event line.
+    // out fields: 0 timestamp, 1 category, 2 action, 3 severity, 4 detail, 5 plain_english, 6 parent_name, 7 command_line
     static bool ReadFields(string line, string[] f) {
-        for (int k = 0; k < 6; k++) f[k] = "";
+        for (int k = 0; k < f.Length; k++) f[k] = "";
         int i = 0, n = line.Length;
         while (i < n && char.IsWhiteSpace(line[i])) i++;
         if (i >= n || line[i] != '{') return false;
@@ -352,7 +352,9 @@ public class SysWatchExport64 {
             else if (key == "severity") idx = 3;
             else if (key == "detail") idx = 4;
             else if (key == "plain_english") idx = 5;
-            if (idx >= 0) f[idx] = val;
+            else if (key == "parent_name") idx = 6;
+            else if (key == "command_line") idx = 7;
+            if (idx >= 0 && idx < f.Length) f[idx] = val;
         }
         return hasCat;
     }
@@ -386,8 +388,8 @@ public class SysWatchExport64 {
     }
 
     // Build a filtered export. format: csv | jsonl | json. Newest first, like v6.4.
-    public static SysWatchExport64 Build(string file, string format, string category, string query, bool alertsOnly, int limit, string date, string version, string generatedAt) {
-        SysWatchExport64 r = new SysWatchExport64();
+    public static SysWatchEngine66 Build(string file, string format, string category, string query, bool alertsOnly, int limit, string date, string version, string generatedAt) {
+        SysWatchEngine66 r = new SysWatchEngine66();
         string cat = NormalizeCategory(category);
         r.Category = cat;
         string q = string.IsNullOrEmpty(query) ? null : query.Trim().ToLowerInvariant();
@@ -397,7 +399,7 @@ public class SysWatchExport64 {
         if (File.Exists(file)) {
             using (StreamReader sr = OpenShared(file)) {
                 string line;
-                string[] f = new string[6];
+                string[] f = new string[8];
                 while ((line = sr.ReadLine()) != null) {
                     string l = line.Trim();
                     if (l.Length == 0) continue;
@@ -411,7 +413,7 @@ public class SysWatchExport64 {
                         if (c != cat) continue;
                     }
                     if (q != null) {
-                        string hay = (f[0] + " " + c + " " + f[2] + " " + f[3] + " " + f[4] + " " + f[5]).ToLowerInvariant();
+                        string hay = (f[0] + " " + c + " " + f[2] + " " + f[3] + " " + f[4] + " " + f[5] + " " + f[6] + " " + f[7]).ToLowerInvariant();
                         if (hay.IndexOf(q, StringComparison.Ordinal) < 0) continue;
                     }
                     lines.Add(l);
@@ -470,8 +472,8 @@ public class SysWatchExport64 {
     }
 
     // Count activity in the last N minutes by reading the tail of today's log backwards.
-    public static SysWatchExport64 Recent(string file, int minutes, DateTimeOffset now) {
-        SysWatchExport64 r = new SysWatchExport64();
+    public static SysWatchEngine66 Recent(string file, int minutes, DateTimeOffset now) {
+        SysWatchEngine66 r = new SysWatchEngine66();
         if (!File.Exists(file)) return r;
         DateTimeOffset cutoff = now.AddMinutes(-minutes);
         byte[] data;
@@ -519,6 +521,208 @@ public class SysWatchExport64 {
         return r;
     }
 
+    // v6.6: sub-second filtered /api/events query directly in compiled C#.
+    public static SysWatchEngine66 QueryEvents(string file, string category, string query, string severity, bool alertsOnly, int limit, int offset, string date, string today, string[] dates, string generatedAt) {
+        SysWatchEngine66 r = new SysWatchEngine66();
+        string cat = NormalizeCategory(category);
+        r.Category = cat;
+        string q = string.IsNullOrEmpty(query) ? null : query.Trim().ToLowerInvariant();
+        if (q != null && q.Length == 0) q = null;
+        HashSet<string> sevSet = null;
+        if (!string.IsNullOrEmpty(severity)) {
+            string[] sp = severity.Split(',');
+            for (int si = 0; si < sp.Length; si++) {
+                string sv = sp[si].Trim().ToLowerInvariant();
+                if (sv.Length > 0) {
+                    if (sevSet == null) sevSet = new HashSet<string>();
+                    sevSet.Add(sv);
+                }
+            }
+        }
+        long cAll = 0, cFile = 0, cProc = 0, cNet = 0, cSvc = 0, cReg = 0, cEvt = 0, cSys = 0, cAlerts = 0, cCrit = 0;
+        List<string> matched = new List<string>();
+        if (File.Exists(file)) {
+            using (StreamReader sr = OpenShared(file)) {
+                string line;
+                string[] f = new string[8];
+                while ((line = sr.ReadLine()) != null) {
+                    string l = line.Trim();
+                    if (l.Length == 0) continue;
+                    if (!ReadFields(l, f)) continue;
+                    cAll++;
+                    string c = f[1].ToUpperInvariant();
+                    string sv = f[3].ToLowerInvariant();
+                    if (c == "FILE") cFile++;
+                    else if (c == "PROC") cProc++;
+                    else if (c == "NET") cNet++;
+                    else if (c == "SVC") cSvc++;
+                    else if (c == "REG") { cReg++; cAlerts++; if (sv == "critical" || sv == "error") cCrit++; }
+                    else if (c == "EVT") { cEvt++; cAlerts++; if (sv == "critical" || sv == "error") cCrit++; }
+                    else if (c == "SYS") cSys++;
+                    if (alertsOnly && c != "REG" && c != "EVT") continue;
+                    if (cat == "ALERTS") {
+                        if (c != "REG" && c != "EVT") continue;
+                    } else if (cat != "ALL" && cat != "WATCHLIST") {
+                        if (c != cat) continue;
+                    }
+                    if (sevSet != null && !sevSet.Contains(sv)) continue;
+                    if (q != null) {
+                        string hay = (f[0] + " " + c + " " + f[2] + " " + sv + " " + f[4] + " " + f[5] + " " + f[6] + " " + f[7]).ToLowerInvariant();
+                        if (hay.IndexOf(q, StringComparison.Ordinal) < 0) continue;
+                    }
+                    matched.Add(l);
+                }
+            }
+        }
+        r.TotalDay = (int)cAll;
+        r.Matched = matched.Count;
+        if (offset < 0) offset = 0;
+        if (limit < 1) limit = 1;
+        int startIdx = matched.Count - 1 - offset;
+        int take = 0;
+        if (startIdx >= 0) {
+            take = Math.Min(limit, startIdx + 1);
+        }
+        r.Rows = take;
+        StringBuilder sb = new StringBuilder(Math.Max(512, take * 240 + 512));
+        sb.Append("{");
+        sb.Append("\"date\":\"").Append(JsonEsc(date ?? "")).Append("\",");
+        sb.Append("\"today\":\"").Append(JsonEsc(today ?? "")).Append("\",");
+        sb.Append("\"dates\":[");
+        if (dates != null) {
+            for (int di = 0; di < dates.Length; di++) {
+                if (di > 0) sb.Append(',');
+                sb.Append('"').Append(JsonEsc(dates[di] ?? "")).Append('"');
+            }
+        }
+        sb.Append("],");
+        sb.Append("\"category\":\"").Append(JsonEsc(cat)).Append("\",");
+        sb.Append("\"query\":\"").Append(JsonEsc(q ?? "")).Append("\",");
+        sb.Append("\"severity\":\"").Append(JsonEsc(severity ?? "")).Append("\",");
+        sb.Append("\"limit\":").Append(limit).Append(',');
+        sb.Append("\"offset\":").Append(offset).Append(',');
+        sb.Append("\"total_day\":").Append(cAll).Append(',');
+        sb.Append("\"total_matching\":").Append(matched.Count).Append(',');
+        sb.Append("\"returned\":").Append(take).Append(',');
+        sb.Append("\"counts\":{");
+        sb.Append("\"ALL\":").Append(cAll);
+        sb.Append(",\"FILE\":").Append(cFile);
+        sb.Append(",\"PROC\":").Append(cProc);
+        sb.Append(",\"NET\":").Append(cNet);
+        sb.Append(",\"SVC\":").Append(cSvc);
+        sb.Append(",\"REG\":").Append(cReg);
+        sb.Append(",\"EVT\":").Append(cEvt);
+        sb.Append(",\"SYS\":").Append(cSys);
+        sb.Append(",\"ALERTS\":").Append(cAlerts);
+        sb.Append("},");
+        sb.Append("\"critical_count\":").Append(cCrit).Append(',');
+        sb.Append("\"engine\":\"csharp-v6.6\",");
+        sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
+        sb.Append("\"events\":[");
+        for (int k = 0; k < take; k++) {
+            if (k > 0) sb.Append(',');
+            sb.Append(matched[startIdx - k]);
+        }
+        sb.Append("]}");
+        r.Body = new UTF8Encoding(false).GetBytes(sb.ToString());
+        return r;
+    }
+
+    // v6.6: Last N minutes (default 10) broken into 1-minute buckets for the live timeline.
+    public static SysWatchEngine66 Timeline(string file, int minutes, DateTimeOffset now, string generatedAt) {
+        SysWatchEngine66 r = new SysWatchEngine66();
+        if (minutes < 1) minutes = 10;
+        if (minutes > 60) minutes = 60;
+        DateTimeOffset endMin = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, now.Offset).AddMinutes(1);
+        DateTimeOffset startWin = endMin.AddMinutes(-minutes);
+        long[] bProc = new long[minutes];
+        long[] bNet = new long[minutes];
+        long[] bFile = new long[minutes];
+        long[] bAlerts = new long[minutes];
+        long[] bOther = new long[minutes];
+        long[] bTotal = new long[minutes];
+        if (File.Exists(file)) {
+            byte[] data;
+            long len;
+            using (FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536)) {
+                len = fs.Length;
+                long take = Math.Min(len, 16L * 1024 * 1024);
+                data = new byte[(int)take];
+                fs.Seek(len - take, SeekOrigin.Begin);
+                int read = 0;
+                while (read < take) {
+                    int k = fs.Read(data, read, (int)take - read);
+                    if (k <= 0) break;
+                    read += k;
+                }
+                if (read < take) Array.Resize(ref data, read);
+                if (take < len) {
+                    int nlIdx = Array.IndexOf(data, (byte)'\n');
+                    if (nlIdx >= 0) { byte[] d2 = new byte[data.Length - nlIdx - 1]; Array.Copy(data, nlIdx + 1, d2, 0, d2.Length); data = d2; }
+                }
+            }
+            string text = Encoding.UTF8.GetString(data);
+            string[] lines = text.Split('\n');
+            string[] f = new string[8];
+            for (int i = lines.Length - 1; i >= 0; i--) {
+                string l = lines[i].Trim();
+                if (l.Length == 0) continue;
+                if (!ReadFields(l, f)) continue;
+                DateTimeOffset ts;
+                if (!ParseTs(f[0], out ts)) continue;
+                if (ts < startWin) break;
+                if (ts >= endMin) continue;
+                int b = (int)((ts - startWin).TotalMinutes);
+                if (b < 0) b = 0;
+                if (b >= minutes) b = minutes - 1;
+                string c = f[1].ToUpperInvariant();
+                string sv = f[3].ToLowerInvariant();
+                bTotal[b]++;
+                bool isAlert = (c == "EVT" || c == "REG" || sv == "warning" || sv == "critical" || sv == "error");
+                if (isAlert) bAlerts[b]++;
+                if (c == "PROC") bProc[b]++;
+                else if (c == "NET") bNet[b]++;
+                else if (c == "FILE") bFile[b]++;
+                else if (!isAlert) bOther[b]++;
+            }
+        }
+        long tProc = 0, tNet = 0, tFile = 0, tAlerts = 0, tOther = 0, tAll = 0;
+        long peakCount = 0; string peakLabel = "";
+        StringBuilder sb = new StringBuilder(2048);
+        sb.Append("{\"window_minutes\":").Append(minutes).Append(",\"buckets\":[");
+        for (int b = 0; b < minutes; b++) {
+            DateTimeOffset bs = startWin.AddMinutes(b);
+            DateTimeOffset be = bs.AddMinutes(1);
+            string lbl = bs.ToString("HH:mm", CultureInfo.InvariantCulture);
+            tProc += bProc[b]; tNet += bNet[b]; tFile += bFile[b]; tAlerts += bAlerts[b]; tOther += bOther[b]; tAll += bTotal[b];
+            if (bTotal[b] > peakCount) { peakCount = bTotal[b]; peakLabel = lbl; }
+            if (b > 0) sb.Append(',');
+            sb.Append("{\"label\":\"").Append(lbl).Append("\",");
+            sb.Append("\"start_iso\":\"").Append(bs.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)).Append("\",");
+            sb.Append("\"end_iso\":\"").Append(be.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)).Append("\",");
+            sb.Append("\"proc\":").Append(bProc[b]);
+            sb.Append(",\"net\":").Append(bNet[b]);
+            sb.Append(",\"file\":").Append(bFile[b]);
+            sb.Append(",\"alerts\":").Append(bAlerts[b]);
+            sb.Append(",\"other\":").Append(bOther[b]);
+            sb.Append(",\"total\":").Append(bTotal[b]).Append('}');
+        }
+        string summary;
+        if (tAll == 0) {
+            summary = "Quiet in the last " + minutes + " minutes (0 events logged).";
+        } else {
+            summary = "Last " + minutes + " minutes: " + tAll + " events (" + tProc + " process, " + tNet + " network, " + tFile + " file, " + tAlerts + " alerts)" +
+                (peakLabel.Length > 0 ? ". Busiest minute: " + peakLabel + " (" + peakCount + " events)." : ".");
+        }
+        sb.Append("],\"totals\":{\"proc\":").Append(tProc).Append(",\"net\":").Append(tNet).Append(",\"file\":").Append(tFile);
+        sb.Append(",\"alerts\":").Append(tAlerts).Append(",\"other\":").Append(tOther).Append(",\"total\":").Append(tAll).Append("},");
+        sb.Append("\"peak_minute\":\"").Append(peakLabel).Append("\",\"peak_count\":").Append(peakCount).Append(',');
+        sb.Append("\"summary\":\"").Append(JsonEsc(summary)).Append("\",");
+        sb.Append("\"engine\":\"csharp-v6.6\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
+        r.Body = new UTF8Encoding(false).GetBytes(sb.ToString());
+        return r;
+    }
+
     // First timestamp in a log file.
     public static string FirstTimestamp(string file) {
         try {
@@ -559,7 +763,7 @@ public class SysWatchExport64 {
 }
 '@ -ErrorAction Stop
     }
-    $script:ExportScanReady = [bool]('SysWatchExport64' -as [type])
+    $script:ExportScanReady = [bool]('SysWatchEngine66' -as [type])
 } catch {
     $script:ExportScanReady = $false
 }
@@ -589,6 +793,137 @@ function Send-ChunkedBytes {
     }
 }
 
+
+# v6.6: fast C#-powered /api/events handler (falls back to Get-EventsResponse only if C# failed to load).
+function Send-EventsFast {
+    param($Context, $Query)
+    if ($script:ExportScanReady) {
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $today = (Get-Date).ToString('yyyy-MM-dd')
+        $date = Get-QueryValue $Query 'date' $today
+        if (-not $date -or $date -notmatch '^\d{4}-\d{2}-\d{2}$') { $date = $today }
+        $limit = 250
+        $parsedLimit = 0
+        if ([int]::TryParse((Get-QueryValue $Query 'limit' '250'), [ref]$parsedLimit)) { $limit = $parsedLimit }
+        if ($limit -lt 1) { $limit = 1 }
+        if ($limit -gt 5000) { $limit = 5000 }
+        $offset = 0
+        $parsedOffset = 0
+        if ([int]::TryParse((Get-QueryValue $Query 'offset' '0'), [ref]$parsedOffset)) { $offset = $parsedOffset }
+        if ($offset -lt 0) { $offset = 0 }
+        $category = (Get-QueryValue $Query 'category' 'ALL').Trim().ToUpperInvariant()
+        if (-not $category) { $category = 'ALL' }
+        $q = (Get-QueryValue $Query 'q' '').Trim()
+        if (-not $q) { $q = (Get-QueryValue $Query 'search' '').Trim() }
+        $sev = (Get-QueryValue $Query 'severity' '').Trim()
+        $alertsOnlyText = (Get-QueryValue $Query 'alerts_only' '0').Trim().ToLowerInvariant()
+        $alertsOnly = ($alertsOnlyText -eq '1' -or $alertsOnlyText -eq 'true' -or $alertsOnlyText -eq 'yes')
+        $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
+        $dates = [string[]]@(Get-LogDates)
+        $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+        try {
+            $r = [SysWatchEngine66]::QueryEvents($file, $category, $q, $sev, $alertsOnly, $limit, $offset, $date, $today, $dates, $gen)
+            $sw.Stop()
+            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v6.6' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
+            Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
+            return
+        } catch { }
+    }
+    Send-Json $Context 200 (Get-EventsResponse $Query)
+}
+
+# v6.6: Last 10 Minutes Live Timeline (1-minute buckets, cached 5 seconds).
+$script:TimelineCacheBytes = $null
+$script:TimelineCacheAt = [datetime]::MinValue
+function Send-TimelineResponse {
+    param($Context)
+    $now = Get-Date
+    if ($script:TimelineCacheBytes -and ($now - $script:TimelineCacheAt).TotalSeconds -lt 5) {
+        Send-Response $Context 200 'application/json; charset=utf-8' $script:TimelineCacheBytes
+        return
+    }
+    $today = $now.ToString('yyyy-MM-dd')
+    $file = Join-Path $LogPath ('syswatch-' + $today + '.jsonl')
+    $gen = ([datetimeoffset]$now).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+    if ($script:ExportScanReady) {
+        try {
+            $r = [SysWatchEngine66]::Timeline($file, 10, [datetimeoffset]$now, $gen)
+            $script:TimelineCacheBytes = [byte[]]$r.Body
+            $script:TimelineCacheAt = $now
+            Send-Response $Context 200 'application/json; charset=utf-8' $script:TimelineCacheBytes
+            return
+        } catch { }
+    }
+    Send-Json $Context 200 ([ordered]@{ window_minutes = 10; buckets = @(); totals = [ordered]@{ proc = 0; net = 0; file = 0; alerts = 0; other = 0; total = 0 }; summary = 'Timeline unavailable.'; engine = 'fallback'; generated_at = $gen })
+}
+
+# v6.6: Top Resource Hogs Right Now (Top 5 CPU and Top 5 RAM, cached 5 seconds).
+$script:TopProcCache = $null
+$script:TopProcCacheAt = [datetime]::MinValue
+$script:PrevProcCpu = @{}
+$script:PrevProcCpuAt = [datetime]::MinValue
+function Get-TopProcessesResponse {
+    $now = Get-Date
+    if ($script:TopProcCache -and ($now - $script:TopProcCacheAt).TotalSeconds -lt 5) { return $script:TopProcCache }
+    $cores = [Environment]::ProcessorCount
+    if ($cores -lt 1) { $cores = 1 }
+    # On the very first request, take a short baseline so live CPU% is populated immediately.
+    if ($script:PrevProcCpu.Count -eq 0) {
+        $seed = @{}
+        foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
+            try { $seed[[int]$p.Id] = [double]$p.TotalProcessorTime.TotalSeconds } catch { }
+        }
+        $script:PrevProcCpu = $seed
+        $script:PrevProcCpuAt = Get-Date
+        Start-Sleep -Milliseconds 200
+        $now = Get-Date
+    }
+    $elapsed = ($now - $script:PrevProcCpuAt).TotalSeconds
+    if ($elapsed -lt 0.1) { $elapsed = 0.1 }
+    $nextCpu = @{}
+    $rows = New-Object System.Collections.ArrayList
+    $procs = @(Get-Process -ErrorAction SilentlyContinue)
+    foreach ($p in $procs) {
+        $procId = [int]$p.Id
+        if ($procId -eq 0) { continue }
+        $cpuSec = 0.0
+        try { $cpuSec = [double]$p.TotalProcessorTime.TotalSeconds } catch { $cpuSec = 0.0 }
+        $nextCpu[$procId] = $cpuSec
+        $cpuPct = 0.0
+        if ($script:PrevProcCpu.ContainsKey($procId)) {
+            $delta = $cpuSec - [double]$script:PrevProcCpu[$procId]
+            if ($delta -gt 0) {
+                $cpuPct = [math]::Round(($delta / ($elapsed * $cores)) * 100.0, 1)
+                if ($cpuPct -gt 100.0) { $cpuPct = 100.0 }
+            }
+        }
+        $ramMb = [math]::Round(([double]$p.WorkingSet64 / 1MB), 1)
+        [void]$rows.Add([pscustomobject][ordered]@{
+            pid     = $procId
+            name    = [string]$p.ProcessName
+            cpu_pct = $cpuPct
+            cpu_sec = [math]::Round($cpuSec, 1)
+            ram_mb  = $ramMb
+        })
+    }
+    $script:PrevProcCpu = $nextCpu
+    $script:PrevProcCpuAt = $now
+    $topCpu = @($rows | Sort-Object -Property @{Expression='cpu_pct';Descending=$true}, @{Expression='cpu_sec';Descending=$true} | Select-Object -First 5)
+    $topRam = @($rows | Sort-Object -Property @{Expression='ram_mb';Descending=$true} | Select-Object -First 5)
+    $out = [ordered]@{
+        top_cpu         = $topCpu
+        top_ram         = $topRam
+        processor_count = $cores
+        total_processes = $procs.Count
+        cache_sec       = 5
+        sampled_at      = ([datetimeoffset]$now).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+    }
+    $script:TopProcCache = $out
+    $script:TopProcCacheAt = $now
+    return $out
+}
+
 # v6.4: Last 5 Minutes live activity summary (cached for 4 seconds).
 $script:RecentCache = $null
 $script:RecentCacheAt = [datetime]::MinValue
@@ -600,7 +935,7 @@ function Get-RecentSummary {
     $apps = [long]0; $net = [long]0; $files = [long]0; $alerts = [long]0; $win = [long]0
     if ($script:ExportScanReady) {
         try {
-            $r = [SysWatchExport64]::Recent($file, 5, [datetimeoffset]$now)
+            $r = [SysWatchEngine66]::Recent($file, 5, [datetimeoffset]$now)
             $apps = [long]$r.AppsStarted; $net = [long]$r.NetEvents; $files = [long]$r.FileChanges
             $alerts = [long]$r.Alerts; $win = [long]$r.WindowEvents
         } catch { }
@@ -642,8 +977,8 @@ function Get-LogSpanInfo {
     $oldestTs = ''
     $newestTs = ''
     if ($jsonl.Count -gt 0 -and $script:ExportScanReady) {
-        $oldestTs = [SysWatchExport64]::FirstTimestamp($jsonl[0].FullName)
-        $newestTs = [SysWatchExport64]::LastTimestamp($jsonl[$jsonl.Count - 1].FullName)
+        $oldestTs = [SysWatchEngine66]::FirstTimestamp($jsonl[0].FullName)
+        $newestTs = [SysWatchEngine66]::LastTimestamp($jsonl[$jsonl.Count - 1].FullName)
     }
     $lastAt = ''
     $dg = Read-JsonFile (Join-Path $StatePath 'disk-guard.json')
@@ -715,7 +1050,7 @@ function Send-Export {
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
         $done = $false
         try {
-            $r = [SysWatchExport64]::Build($file, $format, $category, $q, $alertsOnly, $limit, $date, $script:Version, $gen)
+            $r = [SysWatchEngine66]::Build($file, $format, $category, $q, $alertsOnly, $limit, $date, $script:Version, $gen)
             $done = $true
         } catch {
             $done = $false
@@ -730,7 +1065,7 @@ function Send-Export {
             try { $Context.Response.Headers['X-SysWatch-Export-Rows'] = [string]$r.Rows } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Matched'] = [string]$r.Matched } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v6.5' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v6.6' } catch { }
             Send-ChunkedBytes $Context 200 $type ([byte[]]$r.Body)
             return
         }
@@ -896,7 +1231,7 @@ function Get-StatusResponse {
             $resp['disk_guard']['rotation_status'] = $span.rotation_status
         }
     } catch { }
-    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v6.5' } else { 'powershell' })
+    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v6.6' } else { 'powershell' })
     return $resp
 }
 
@@ -1869,6 +2204,7 @@ function Get-NeedsAttentionResponse {
     if ($limit -lt 1) { $limit = 1 }
     if ($limit -gt 5000) { $limit = 5000 }
     $q = (Get-QueryValue $Query 'q' '').Trim()
+    if (-not $q) { $q = (Get-QueryValue $Query 'search' '').Trim() }
     $r = Get-NeedsAttentionDay $date $q $limit
     $events = @($r.events.ToArray())
     return [ordered]@{
@@ -2321,7 +2657,7 @@ function Handle-Request {
         if ($naText -eq 'true' -or $naText -eq '1' -or $naText -eq 'yes' -or $catText -eq 'NEEDS' -or $catText -eq 'NEEDS_ATTENTION') {
             Send-Json $Context 200 (Get-NeedsAttentionResponse $req.QueryString)
         } else {
-            Send-Json $Context 200 (Get-EventsResponse $req.QueryString)
+            Send-EventsFast $Context $req.QueryString
         }
         return
     }
@@ -2347,6 +2683,14 @@ function Handle-Request {
     }
     if ($path -eq '/api/recent-summary') {
         Send-Json $Context 200 (Get-RecentSummary)
+        return
+    }
+    if ($path -eq '/api/timeline') {
+        Send-TimelineResponse $Context
+        return
+    }
+    if ($path -eq '/api/top-processes') {
+        Send-Json $Context 200 (Get-TopProcessesResponse)
         return
     }
     if ($path -eq '/api/summary') {
