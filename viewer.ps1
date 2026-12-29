@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v7.0 live web dashboard server (localhost only).
+    SysWatch v7.1 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -61,7 +61,7 @@ param(
     [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v7.0'
+$script:Version = 'v7.1'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -185,7 +185,7 @@ function Get-FilteredDay {
         $c = ([string]$e.category).ToUpperInvariant()
         $counts['ALL'] = $counts['ALL'] + 1
         if ($counts.Contains($c)) { $counts[$c] = $counts[$c] + 1 }
-        if ($c -eq 'REG' -or $c -eq 'EVT') {
+        if ($c -eq 'REG' -or $c -eq 'EVT' -or $c -eq 'SYS') {
             $counts['ALERTS'] = $counts['ALERTS'] + 1
             $s = ([string]$e.severity).ToLowerInvariant()
             if ($s -eq 'critical' -or $s -eq 'error') { $critical++ }
@@ -197,9 +197,9 @@ function Get-FilteredDay {
     for ($i = $all.Count - 1; $i -ge 0; $i--) {
         $e = $all[$i]
         $c = ([string]$e.category).ToUpperInvariant()
-        if ($alertsOnly -and $c -ne 'REG' -and $c -ne 'EVT') { continue }
+        if ($alertsOnly -and $c -ne 'REG' -and $c -ne 'EVT' -and $c -ne 'SYS') { continue }
         if ($category -eq 'ALERTS' -or $category -eq 'ALERTS ONLY') {
-            if ($c -ne 'REG' -and $c -ne 'EVT') { continue }
+            if ($c -ne 'REG' -and $c -ne 'EVT' -and $c -ne 'SYS') { continue }
         } elseif ($category -ne 'ALL' -and $category -ne 'WATCHLIST') {
             if ($c -ne $category) { continue }
         }
@@ -414,9 +414,9 @@ public class SysWatchEngine66 {
                     if (!ReadFields(l, f)) continue;
                     r.TotalDay++;
                     string c = f[1].ToUpperInvariant();
-                    if (alertsOnly && c != "REG" && c != "EVT") continue;
+                    if (alertsOnly && c != "REG" && c != "EVT" && c != "SYS") continue;
                     if (cat == "ALERTS") {
-                        if (c != "REG" && c != "EVT") continue;
+                        if (c != "REG" && c != "EVT" && c != "SYS") continue;
                     } else if (cat != "ALL" && cat != "WATCHLIST") {
                         if (c != cat) continue;
                     }
@@ -566,12 +566,12 @@ public class SysWatchEngine66 {
                     else if (c == "SVC") cSvc++;
                     else if (c == "REG") { cReg++; cAlerts++; if (sv == "critical" || sv == "error") cCrit++; }
                     else if (c == "EVT") { cEvt++; cAlerts++; if (sv == "critical" || sv == "error") cCrit++; }
-                    else if (c == "SYS") cSys++;
+                    else if (c == "SYS") { cSys++; cAlerts++; }
                     else if (c == "DEV") cDev++;
                     else if (c == "PWR") cPwr++;
-                    if (alertsOnly && c != "REG" && c != "EVT") continue;
+                    if (alertsOnly && c != "REG" && c != "EVT" && c != "SYS") continue;
                     if (cat == "ALERTS") {
-                        if (c != "REG" && c != "EVT") continue;
+                        if (c != "REG" && c != "EVT" && c != "SYS") continue;
                     } else if (cat != "ALL" && cat != "WATCHLIST") {
                         if (c != cat) continue;
                     }
@@ -628,7 +628,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"ALERTS\":").Append(cAlerts);
         sb.Append("},");
         sb.Append("\"critical_count\":").Append(cCrit).Append(',');
-        sb.Append("\"engine\":\"csharp-v7.0\",");
+        sb.Append("\"engine\":\"csharp-v7.1\",");
         sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
         sb.Append("\"events\":[");
         for (int k = 0; k < take; k++) {
@@ -739,7 +739,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"alerts\":").Append(tAlerts).Append(",\"dev\":").Append(tDev).Append(",\"svc\":").Append(tSvc).Append(",\"pwr\":").Append(tPwr).Append(",\"other\":").Append(tOther).Append(",\"total\":").Append(tAll).Append("},");
         sb.Append("\"peak_minute\":\"").Append(peakLabel).Append("\",\"peak_count\":").Append(peakCount).Append(',');
         sb.Append("\"summary\":\"").Append(JsonEsc(summary)).Append("\",");
-        sb.Append("\"engine\":\"csharp-v7.0\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
+        sb.Append("\"engine\":\"csharp-v7.1\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
         r.Body = new UTF8Encoding(false).GetBytes(sb.ToString());
         return r;
     }
@@ -1223,7 +1223,7 @@ public class SysWatchEngine66 {
 
         string gen = now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
         StringBuilder j = new StringBuilder(8192);
-        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v7.0\",");
+        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v7.1\",");
         j.Append("\"generated_at\":\"").Append(gen).Append("\",");
         j.Append("\"window_start\":\"").Append(from.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)).Append("\",");
         j.Append("\"window_end\":\"").Append(gen).Append("\",");
@@ -1294,7 +1294,7 @@ public class SysWatchEngine66 {
         return r;
     }
 
-    // ---------------- v7.0: time range + multi-select categories ----------------
+    // ---------------- v7.1: time range + multi-select categories ----------------
     public string RangeError = "";
 
     static string ReadAllShared(string file) {
@@ -1325,7 +1325,7 @@ public class SysWatchEngine66 {
     static bool CategoryMatches(HashSet<string> set, string c) {
         if (set == null) return true;
         if (set.Contains(c)) return true;
-        if ((c == "REG" || c == "EVT") && set.Contains("ALERTS")) return true;
+        if ((c == "REG" || c == "EVT" || c == "SYS") && set.Contains("ALERTS")) return true;
         return false;
     }
 
@@ -1343,7 +1343,7 @@ public class SysWatchEngine66 {
         public long MatchedTotal = 0;
     }
 
-    // v7.0: byte-level helpers so a 150 MB daily log (360k lines) is scanned without
+    // v7.1: byte-level helpers so a 150 MB daily log (360k lines) is scanned without
     // creating a string per line. Only the rows that are returned are decoded.
     static readonly byte[] KTimestamp = Encoding.ASCII.GetBytes("\"timestamp\":\"");
     static readonly byte[] KCategory = Encoding.ASCII.GetBytes("\"category\":\"");
@@ -1503,10 +1503,10 @@ public class SysWatchEngine66 {
                 else if (c == "SVC") s.cSvc++;
                 else if (c == "REG") { s.cReg++; s.cAlerts++; if (sv == "critical" || sv == "error") s.cCrit++; }
                 else if (c == "EVT") { s.cEvt++; s.cAlerts++; if (sv == "critical" || sv == "error") s.cCrit++; }
-                else if (c == "SYS") s.cSys++;
+                else if (c == "SYS") { s.cSys++; s.cAlerts++; }
                 else if (c == "DEV") s.cDev++;
                 else if (c == "PWR") s.cPwr++;
-                if (alertsOnly && c != "REG" && c != "EVT") continue;
+                if (alertsOnly && c != "REG" && c != "EVT" && c != "SYS") continue;
                 if (!CategoryMatches(cats, c)) continue;
                 if (sevSet != null && !sevSet.Contains(sv)) continue;
                 string l = null;
@@ -1550,7 +1550,7 @@ public class SysWatchEngine66 {
         return q;
     }
 
-    // v7.0: /api/events with time range and/or multi-select categories.
+    // v7.1: /api/events with time range and/or multi-select categories.
     public static SysWatchEngine66 QueryEventsRange(string[] files, string category, string query, string severity, bool alertsOnly,
             int limit, int offset, string date, string today, string[] dates, string generatedAt,
             string rangeName, string sinceIso, string untilIso, bool historical) {
@@ -1637,7 +1637,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"ALERTS\":").Append(s.cAlerts);
         sb.Append("},");
         sb.Append("\"critical_count\":").Append(s.cCrit).Append(',');
-        sb.Append("\"engine\":\"csharp-v7.0\",");
+        sb.Append("\"engine\":\"csharp-v7.1\",");
         sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
         sb.Append("\"events\":[");
         for (int k = 0; k < take; k++) {
@@ -1649,7 +1649,7 @@ public class SysWatchEngine66 {
         return r;
     }
 
-    // v7.0: /api/export with time range and/or multi-select categories. Newest first.
+    // v7.1: /api/export with time range and/or multi-select categories. Newest first.
     public static SysWatchEngine66 BuildRange(string[] files, string format, string category, string query, bool alertsOnly, int limit,
             string date, string version, string generatedAt, string rangeName, string sinceIso, string untilIso) {
         SysWatchEngine66 r = new SysWatchEngine66();
@@ -1739,7 +1739,7 @@ function Send-ChunkedBytes {
 
 
 # =====================================================================
-#  v7.0: TIME RANGE + MULTI-SELECT CATEGORIES
+#  v7.1: TIME RANGE + MULTI-SELECT CATEGORIES
 # =====================================================================
 #  /api/events and /api/export accept:
 #    range=15m | 1h | today | yesterday | custom   (custom uses since / until)
@@ -1771,7 +1771,7 @@ function Format-RangeIso {
     return ([datetimeoffset]$Dto).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
 }
 
-# Returns $null when the request does not use v7.0 range / multi-category features.
+# Returns $null when the request does not use v7.1 range / multi-category features.
 # Otherwise: active, range, since, until (DateTimeOffset or $null), since_iso, until_iso,
 #            historical, files, date, multi, error
 function Resolve-EventRange {
@@ -1900,7 +1900,7 @@ function Send-EventsFast {
         $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
         $dates = [string[]]@(Get-LogDates)
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
-        # v7.0: time range and/or multi-select categories.
+        # v7.1: time range and/or multi-select categories.
         $rg = $null
         try { $rg = Resolve-EventRange $Query } catch { $rg = $null }
         if ($null -ne $rg) {
@@ -1911,7 +1911,7 @@ function Send-EventsFast {
             try {
                 $r = [SysWatchEngine66]::QueryEventsRange([string[]]$rg.files, $category, $q, $sev, $alertsOnly, $limit, $offset, [string]$rg.date, $today, $dates, $gen, [string]$rg.range, [string]$rg.since_iso, [string]$rg.until_iso, [bool]$rg.historical)
                 $sw.Stop()
-                try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.0' } catch { }
+                try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.1' } catch { }
                 try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
                 Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
                 return
@@ -1923,7 +1923,7 @@ function Send-EventsFast {
         try {
             $r = [SysWatchEngine66]::QueryEvents($file, $category, $q, $sev, $alertsOnly, $limit, $offset, $date, $today, $dates, $gen)
             $sw.Stop()
-            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.0' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.1' } catch { }
             try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
             Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
             return
@@ -2147,7 +2147,7 @@ function Send-Export {
         $alertsOnly = ($alertsOnlyText -eq '1' -or $alertsOnlyText -eq 'true' -or $alertsOnlyText -eq 'yes')
         $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
-        # v7.0: time range and/or multi-select categories.
+        # v7.1: time range and/or multi-select categories.
         $rg = $null
         try { $rg = Resolve-EventRange $Query } catch { $rg = $null }
         if ($null -ne $rg -and $rg.error) {
@@ -2176,7 +2176,7 @@ function Send-Export {
             try { $Context.Response.Headers['X-SysWatch-Export-Rows'] = [string]$r.Rows } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Matched'] = [string]$r.Matched } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v7.0' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v7.1' } catch { }
             Send-ChunkedBytes $Context 200 $type ([byte[]]$r.Body)
             return
         }
@@ -2342,8 +2342,8 @@ function Get-StatusResponse {
             $resp['disk_guard']['rotation_status'] = $span.rotation_status
         }
     } catch { }
-    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v7.0' } else { 'powershell' })
-    # v7.0: plain-English log storage line for the dashboard.
+    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v7.1' } else { 'powershell' })
+    # v7.1: plain-English log storage line for the dashboard.
     try {
         $g = $resp['disk_guard']
         if ($g) {
@@ -3785,7 +3785,7 @@ function Send-SessionBundle {
     $sw.Stop()
     try { $Context.Response.Headers['X-SysWatch-Session-Events'] = [string]$r.SessionEvents } catch { }
     try { $Context.Response.Headers['X-SysWatch-Session-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v7.0' } catch { }
+    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v7.1' } catch { }
     if ($format -eq 'jsonl') {
         try { $Context.Response.Headers['Content-Disposition'] = 'attachment; filename="syswatch-session-' + $stamp + '.jsonl"' } catch { }
         Send-ChunkedBytes $Context 200 'application/x-ndjson; charset=utf-8' ($Utf8.GetBytes([string]$r.SessionJsonl))
@@ -4095,7 +4095,7 @@ function Send-DailyDigest {
 }
 
 # =====================================================================
-#  v7.0: SAVED VIEWS  (state\saved-views.json)
+#  v7.1: SAVED VIEWS  (state\saved-views.json)
 # =====================================================================
 #  GET  /api/saved-views   list saved views (seeds 3 starter views if the file is missing)
 #  POST /api/saved-views   op = add | rename | delete   (localhost dashboard only,
@@ -4348,7 +4348,7 @@ function Invoke-SavedViewsChange {
 }
 
 # =====================================================================
-#  v7.0: THRESHOLD SETTINGS API  (state\thresholds.json)
+#  v7.1: THRESHOLD SETTINGS API  (state\thresholds.json)
 # =====================================================================
 #  GET  /api/thresholds   current thresholds + defaults + latest readings
 #  POST /api/thresholds   op = set | reset   (localhost dashboard only,
@@ -4421,6 +4421,23 @@ function Save-Thresholds {
     }
 }
 
+function Get-ThresholdTestOverrideInfo {
+    $tf = Join-Path $StatePath 'threshold-test.json'
+    if (-not (Test-Path -LiteralPath $tf -PathType Leaf)) { return [ordered]@{ active = $false } }
+    try {
+        $doc = (Read-SharedText $tf) | ConvertFrom-Json
+        $exp = [datetimeoffset]::MinValue
+        if (-not [datetimeoffset]::TryParse([string]$doc.expires_at, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$exp)) { return [ordered]@{ active = $false } }
+        $left = [math]::Round(($exp - [datetimeoffset](Get-Date)).TotalSeconds, 0)
+        if ($left -le 0) { return [ordered]@{ active = $false; expired = $true } }
+        $vals = [ordered]@{}
+        foreach ($k in @('cpu', 'cpu_sec', 'memory', 'memory_sec', 'gpu', 'gpu_sec', 'disk_c_gb', 'disk_other_gb')) {
+            if ($doc.PSObject.Properties[$k]) { $vals[$k] = $doc.$k }
+        }
+        return [ordered]@{ active = $true; expires_at = [string]$doc.expires_at; seconds_left = $left; values = $vals }
+    } catch { return [ordered]@{ active = $false } }
+}
+
 function Get-ThresholdsResponse {
     param([string]$Message = '')
     $t = Read-Thresholds
@@ -4437,12 +4454,13 @@ function Get-ThresholdsResponse {
         defaults = (Get-ThresholdDefaults)
         limits = [ordered]@{
             cpu = @(50, 100); cpu_sec = @(10, 3600)
-            memory = @(1, 100); memory_sec = @(10, 3600)
+            memory = @(50, 100); memory_sec = @(10, 3600)
             disk_c_gb = @(1, 2000); disk_other_gb = @(1, 5000)
             gpu = @(50, 100); gpu_sec = @(10, 3600)
         }
         readings = $logger
         gpu_supported = $gpuSupported
+        test_override = (Get-ThresholdTestOverrideInfo)
         gpu_note = 'GPU usage is read with nvidia-smi (fast). If no NVIDIA GPU is found, GPU alerts are skipped.'
         message = $Message
     }
@@ -4457,7 +4475,40 @@ function Invoke-ThresholdsChange {
     if (-not $op) { $op = ([string](Get-Prop $req 'action')).Trim().ToLowerInvariant() }
     if ($op -eq 'reset_defaults' -or $op -eq 'defaults') { $op = 'reset' }
     if ($op -eq 'save' -or $op -eq 'update') { $op = 'set' }
-    if (@('set', 'reset') -notcontains $op) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Unknown op. Use set or reset.' } } }
+    if ($op -eq 'test_clear' -or $op -eq 'clear_test') { $op = 'test_clear' }
+    if (@('set', 'reset', 'test', 'test_clear') -notcontains $op) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Unknown op. Use set, reset, test or test_clear.' } } }
+    if ($op -eq 'test' -or $op -eq 'test_clear') {
+        $tf = Join-Path $StatePath 'threshold-test.json'
+        if ($op -eq 'test_clear') {
+            Remove-Item -LiteralPath $tf -Force -ErrorAction SilentlyContinue
+            return [ordered]@{ code = 200; body = (Get-ThresholdsResponse 'Test override cleared.') }
+        }
+        $ttl = 60
+        $p = Get-Prop $req 'ttl_sec'
+        if ($null -ne $p) {
+            $n = 0
+            if (-not [int]::TryParse([string]$p, [ref]$n) -or $n -lt 5 -or $n -gt 60) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'ttl_sec must be between 5 and 60 seconds.' } } }
+            $ttl = $n
+        }
+        $testRanges = [ordered]@{ cpu = @(1, 100); cpu_sec = @(5, 3600); memory = @(1, 100); memory_sec = @(5, 3600); gpu = @(1, 100); gpu_sec = @(5, 3600); disk_c_gb = @(1, 5000); disk_other_gb = @(1, 5000) }
+        $vals = [ordered]@{}
+        foreach ($k in @($testRanges.Keys)) {
+            $pv = Get-Prop $req $k
+            if ($null -eq $pv) { continue }
+            $n = 0.0
+            if ($pv -is [bool] -or -not [double]::TryParse([string]$pv, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$n)) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = ($k + ' must be a number.') } } }
+            if ($n -lt $testRanges[$k][0] -or $n -gt $testRanges[$k][1]) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = ($k + ' must be between ' + $testRanges[$k][0] + ' and ' + $testRanges[$k][1] + ' for a test override.') } } }
+            $vals[$k] = $n
+        }
+        if ($vals.Count -eq 0) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Send at least one value to override, for example {"op":"test","memory":30,"memory_sec":10,"ttl_sec":60}.' } } }
+        $exp = ([datetimeoffset](Get-Date)).AddSeconds($ttl)
+        $sb = New-Object System.Text.StringBuilder
+        [void]$sb.Append('{ "expires_at": ' + (ConvertTo-JsonAsciiString ($exp.ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture))))
+        foreach ($k in @($vals.Keys)) { [void]$sb.Append(', "' + $k + '": ' + ([double]$vals[$k]).ToString('0.##', [System.Globalization.CultureInfo]::InvariantCulture)) }
+        [void]$sb.Append(' }' + [char]10)
+        [System.IO.File]::WriteAllText($tf, $sb.ToString(), $Utf8)
+        return [ordered]@{ code = 200; body = (Get-ThresholdsResponse ('Test override active for ' + $ttl + ' seconds. It expires on its own and is never saved to thresholds.json.')) }
+    }
     if ($op -eq 'reset') {
         try { Save-Thresholds (Get-ThresholdDefaults) } catch { return [ordered]@{ code = 500; body = [ordered]@{ ok = $false; error = ('Could not save the thresholds: ' + $_.Exception.Message) } } }
         return [ordered]@{ code = 200; body = (Get-ThresholdsResponse 'Thresholds reset to the defaults.') }
@@ -4467,7 +4518,7 @@ function Invoke-ThresholdsChange {
     if ($req.PSObject.Properties['thresholds'] -and $req.thresholds) { $src = $req.thresholds }
     $ranges = [ordered]@{
         cpu = @(50, 100); cpu_sec = @(10, 3600)
-        memory = @(1, 100); memory_sec = @(10, 3600)
+        memory = @(50, 100); memory_sec = @(10, 3600)
         disk_c_gb = @(1, 2000); disk_other_gb = @(1, 5000)
         gpu = @(50, 100); gpu_sec = @(10, 3600)
     }
@@ -4541,14 +4592,14 @@ function Handle-Request {
             Send-Json $Context ([int]$wf.code) $wf.body
             return
         } elseif ($path -eq '/api/thresholds') {
-            # v7.0: set / reset the resource alert thresholds.
+            # v7.1: set / reset the resource alert thresholds.
             $bodyText = ''
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $th = Invoke-ThresholdsChange $bodyText
             Send-Json $Context ([int]$th.code) $th.body
             return
         } elseif ($path -eq '/api/saved-views') {
-            # v7.0: add / rename / delete a saved view.
+            # v7.1: add / rename / delete a saved view.
             $bodyText = ''
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $sv = Invoke-SavedViewsChange $bodyText

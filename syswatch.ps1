@@ -199,7 +199,7 @@ $script:StopFlagFile = $null
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v7.0'
+$script:Version = 'v7.1'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
@@ -546,7 +546,7 @@ function Update-DiskGuardLive {
 }
 
 # =====================================================================
-#  v7.0: LIVE SPIKE ALERTS
+#  v7.1: LIVE SPIKE ALERTS
 # =====================================================================
 #  Lightweight in-memory sliding windows that flag unusual bursts:
 #    net_burst      one process opened many network connections (>= 60 in 60 s)
@@ -742,7 +742,7 @@ function Test-Spike {
 }
 
 # =====================================================================
-#  v7.0: LIVE RESOURCE THRESHOLD ALERTS  (state\thresholds.json)
+#  v7.1: LIVE RESOURCE THRESHOLD ALERTS  (state\thresholds.json)
 # =====================================================================
 #  About every 5 seconds SysWatch samples (all in memory):
 #    CPU %        GetSystemTimes delta (cheap, no WMI)
@@ -907,8 +907,7 @@ function Get-TopCpuProcess {
     $now = Get-Date
     $cur = @{}
     $procs = [System.Diagnostics.Process]::GetProcesses()
-    $bestName = ''
-    $best = -1.0
+    $list = New-Object System.Collections.ArrayList
     $elapsedMs = 0.0
     if ($null -ne $script:ThrProcPrevAt) { $elapsedMs = ($now - $script:ThrProcPrevAt).TotalMilliseconds }
     foreach ($p in $procs) {
@@ -919,31 +918,40 @@ function Get-TopCpuProcess {
             if ($id -eq 0 -or $elapsedMs -le 0) { continue }
             if ($script:ThrProcPrev.ContainsKey($id)) {
                 $d = $ms - [double]$script:ThrProcPrev[$id]
-                if ($d -gt $best) { $best = $d; $bestName = $p.ProcessName }
+                if ($d -gt 0) { [void]$list.Add([pscustomobject]@{ Name = $p.ProcessName; V = $d }) }
             }
         } catch { }
         finally { try { $p.Dispose() } catch { } }
     }
     $script:ThrProcPrev = $cur
     $script:ThrProcPrevAt = $now
-    if ($best -lt 0 -or $elapsedMs -le 0) { return '' }
-    $pct = $best * 100.0 / ($elapsedMs * [Environment]::ProcessorCount)
-    if ($pct -gt 100) { $pct = 100 }
-    return (Add-ExeName $bestName) + ' (' + [int][math]::Round($pct) + '%)'
+    if ($list.Count -eq 0 -or $elapsedMs -le 0) { return '' }
+    $sorted = @($list | Sort-Object -Property V -Descending)
+    $out = @()
+    foreach ($x in @($sorted | Select-Object -First 2)) {
+        $pct = [double]$x.V * 100.0 / ($elapsedMs * [Environment]::ProcessorCount)
+        if ($pct -gt 100) { $pct = 100 }
+        $out += (Add-ExeName $x.Name) + ' (' + [int][math]::Round($pct) + '%)'
+    }
+    return ($out -join '; second: ')
 }
 
-# Top program by working set (memory).
+# Top programs by working set (memory): "top; second: next".
 function Get-TopMemoryProcess {
-    $bestName = ''
-    $best = -1L
+    $list = New-Object System.Collections.ArrayList
     foreach ($p in [System.Diagnostics.Process]::GetProcesses()) {
         try {
-            if ($p.WorkingSet64 -gt $best -and $p.Id -ne 0) { $best = $p.WorkingSet64; $bestName = $p.ProcessName }
+            if ($p.Id -ne 0) { [void]$list.Add([pscustomobject]@{ Name = $p.ProcessName; V = [long]$p.WorkingSet64 }) }
         } catch { }
         finally { try { $p.Dispose() } catch { } }
     }
-    if ($best -lt 0) { return '' }
-    return (Add-ExeName $bestName) + ' (' + (Format-ThrNum ([math]::Round($best / 1GB, 1))) + ' GB)'
+    if ($list.Count -eq 0) { return '' }
+    $sorted = @($list | Sort-Object -Property V -Descending)
+    $out = @()
+    foreach ($x in @($sorted | Select-Object -First 2)) {
+        $out += (Add-ExeName $x.Name) + ' (' + (Format-ThrNum ([math]::Round([double]$x.V / 1GB, 1))) + ' GB)'
+    }
+    return ($out -join '; second: ')
 }
 
 function Get-GpuSampleFast {
@@ -1007,12 +1015,59 @@ function Update-ThrEpisode {
     }
 }
 
+# v7.1: temporary test override (state\threshold-test.json), written by the dashboard API.
+# It is never stored in thresholds.json, expires on its own (TTL 60 s max), and is deleted
+# by the logger once it expires. Used only to test alerts below the normal floors.
+$script:ThrTestFile = $null
+$script:ThrTestActive = $null
+
+function Update-ThresholdTestOverride {
+    $script:ThrTestActive = $null
+    try {
+        if (-not $script:ThrTestFile) {
+            $dir = Split-Path -Parent (Get-ThresholdsPath)
+            $script:ThrTestFile = Join-Path $dir 'threshold-test.json'
+        }
+        if (-not (Test-Path -LiteralPath $script:ThrTestFile -PathType Leaf)) { return }
+        $doc = [System.IO.File]::ReadAllText($script:ThrTestFile) | ConvertFrom-Json
+        $exp = [datetimeoffset]::MinValue
+        $ok = $false
+        if ($doc -and $doc.PSObject.Properties['expires_at']) {
+            $ok = [datetimeoffset]::TryParse([string]$doc.expires_at, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$exp)
+        }
+        if (-not $ok -or $exp -le [datetimeoffset](Get-Date)) {
+            Remove-Item -LiteralPath $script:ThrTestFile -Force -ErrorAction SilentlyContinue
+            Write-DebugEntry -Component 'THRESHOLD' -Message 'Test override expired and was removed.'
+            return
+        }
+        $o = @{}
+        foreach ($k in @('cpu', 'cpu_sec', 'memory', 'memory_sec', 'gpu', 'gpu_sec', 'disk_c_gb', 'disk_other_gb')) {
+            $p = $doc.PSObject.Properties[$k]
+            if ($p -and $null -ne $p.Value) {
+                $n = 0.0
+                if ([double]::TryParse([string]$p.Value, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$n) -and $n -gt 0) { $o[$k] = $n }
+            }
+        }
+        $o['expires_at'] = $exp
+        $script:ThrTestActive = $o
+    } catch {
+        Add-RecentError 'THRESHOLD' ('Test override could not be read: ' + $_.Exception.Message)
+    }
+}
+
+function Get-ThrValue {
+    param([string]$Key)
+    if ($script:ThrTestActive -and $script:ThrTestActive.ContainsKey($Key)) { return $script:ThrTestActive[$Key] }
+    return $script:ThrCfg[$Key]
+}
+
 function Update-ThresholdAlerts {
     try {
         $now = Get-Date
         if ($null -ne $script:ThrLastSample -and ($now - $script:ThrLastSample).TotalSeconds -lt $script:ThrSampleSec) { return }
         $script:ThrLastSample = $now
         Update-ThresholdConfig
+        Update-ThresholdTestOverride
         $cfg = $script:ThrCfg
 
         # CPU
@@ -1021,14 +1076,15 @@ function Update-ThresholdAlerts {
         $topCpu = Get-TopCpuProcess
         if ($cpu -ge 0) {
             $script:ThrLatest['cpu_pct'] = [math]::Round($cpu, 1)
-            $lim = [double]$cfg['cpu']
-            $dur = [int]$cfg['cpu_sec']
+            $lim = [double](Get-ThrValue 'cpu')
+            $dur = [int](Get-ThrValue 'cpu_sec')
             $cpuNow = $cpu
             $txt = {
                 param($again, $held)
                 $lead = $(if ($again) { 'Still high: ' } else { '' })
                 $t = $lead + 'CPU above ' + (Format-ThrNum $lim) + '% for ' + (Format-ThrDuration $dur) + ' (now ' + [int][math]::Round($cpuNow) + '%, high for ' + (Format-ThrDuration $held) + ').'
                 if ($topCpu) { $t += ' Top program: ' + $topCpu + '.' }
+                if ($cpuNow -ge 97) { $t += ' Level: critical - the processor is extremely busy.' }
                 return $t + ' What this means: the processor has been very busy for a while, so programs may feel slow or laggy. If you did not start anything heavy, the top program is a good place to look.'
             }.GetNewClosure()
             Update-ThrEpisode 'cpu' ([bool]$cfg['cpu_on']) ($cpu -ge $lim) $now $dur $txt 'CPU'
@@ -1039,8 +1095,8 @@ function Update-ThresholdAlerts {
         if ('SysWatchRes70' -as [type]) { $mem = [SysWatchRes70]::MemPct() }
         if ($mem -ge 0) {
             $script:ThrLatest['memory_pct'] = [math]::Round($mem, 1)
-            $lim = [double]$cfg['memory']
-            $dur = [int]$cfg['memory_sec']
+            $lim = [double](Get-ThrValue 'memory')
+            $dur = [int](Get-ThrValue 'memory_sec')
             $over = ($mem -ge $lim)
             $topMem = ''
             $st = $script:ThrState['memory']
@@ -1051,6 +1107,7 @@ function Update-ThresholdAlerts {
                 $lead = $(if ($again) { 'Still high: ' } else { '' })
                 $t = $lead + 'Memory above ' + (Format-ThrNum $lim) + '% for ' + (Format-ThrDuration $dur) + ' (now ' + [int][math]::Round($memNow) + '%, high for ' + (Format-ThrDuration $held) + ').'
                 if ($topMem) { $t += ' Top program: ' + $topMem + '.' }
+                if ($memNow -ge 96) { $t += ' Level: critical - memory is almost full.' }
                 return $t + ' What this means: most of the memory (RAM) is in use, so Windows may slow down or start using the disk as extra memory. Closing unused programs or browser tabs usually helps.'
             }.GetNewClosure()
             Update-ThrEpisode 'memory' ([bool]$cfg['memory_on']) $over $now $dur $txt 'Memory'
@@ -1064,12 +1121,15 @@ function Update-ThresholdAlerts {
                 $letter = $d.Name.Substring(0, 2).ToUpperInvariant()
                 $freeGb = [math]::Round($d.AvailableFreeSpace / 1GB, 1)
                 $disks[$letter] = $freeGb
-                $lim = $(if ($letter -eq 'C:') { [double]$cfg['disk_c_gb'] } else { [double]$cfg['disk_other_gb'] })
+                $lim = $(if ($letter -eq 'C:') { [double](Get-ThrValue 'disk_c_gb') } else { [double](Get-ThrValue 'disk_other_gb') })
                 $fg = $freeGb; $lt = $letter; $lm = $lim
+                $usedPct = -1
+                try { if ($d.TotalSize -gt 0) { $usedPct = [int][math]::Round(100.0 * ($d.TotalSize - $d.AvailableFreeSpace) / $d.TotalSize, 0) } } catch { }
+                $up = $usedPct
                 $txt = {
                     param($again, $held)
                     $lead = $(if ($again) { 'Still low: ' } else { '' })
-                    return $lead + $lt + ' free space below ' + (Format-ThrNum $lm) + ' GB, now ' + (Format-ThrNum $fg) + ' GB (low for ' + (Format-ThrDuration $held) + '). What this means: this drive is running out of free space. Windows, updates and programs can fail or slow down when a drive is nearly full, so move or delete large files you no longer need.'
+                    return $lead + $lt + ' free space below ' + (Format-ThrNum $lm) + ' GB, now ' + (Format-ThrNum $fg) + ' GB' + $(if ($up -ge 0) { ' (' + $up + '% used)' } else { '' }) + ' (low for ' + (Format-ThrDuration $held) + ').' + $(if ($fg -le 5) { ' Level: critical - the drive is almost full.' } else { '' }) + ' What this means: this drive is running out of free space. Windows, updates and programs can fail or slow down when a drive is nearly full, so move or delete large files you no longer need.'
                 }.GetNewClosure()
                 Update-ThrEpisode ('disk ' + $letter) ([bool]$cfg['disk_on']) ($freeGb -lt $lim) $now 0 $txt ('Disk ' + $letter + ' free space')
             } catch { }
@@ -1081,8 +1141,8 @@ function Update-ThresholdAlerts {
             $gpu = Get-GpuSampleFast
             if ($null -ne $gpu) {
                 $script:ThrLatest['gpu_pct'] = [math]::Round($gpu, 0)
-                $lim = [double]$cfg['gpu']
-                $dur = [int]$cfg['gpu_sec']
+                $lim = [double](Get-ThrValue 'gpu')
+                $dur = [int](Get-ThrValue 'gpu_sec')
                 $gNow = $gpu
                 $txt = {
                     param($again, $held)
@@ -1121,7 +1181,7 @@ function Write-Event {
         try { Test-WatchRules $Tag $Action $Detail $Time } catch { Add-RecentError 'WATCH' $_.Exception.Message }
     }
 
-    # v7.0: Live Spike Alerts - sliding windows in memory; a burst adds one [EVT] SPIKE alert.
+    # v7.1: Live Spike Alerts - sliding windows in memory; a burst adds one [EVT] SPIKE alert.
     if (-not $script:InSpike -and $Tag -ne 'EVT' -and $Tag -ne 'REG') {
         try { Test-Spike $Tag $Action $Detail $Time $Extra } catch { Add-RecentError 'SPIKE' $_.Exception.Message }
     }
@@ -2810,7 +2870,7 @@ function Write-StatusFile {
             alert_count       = $script:Alerts.Count
             disk_guard        = (Get-DiskGuardInfo)
             metrics           = $script:Metrics
-            thresholds        = $script:ThrLatest   # v7.0: latest 5 s resource readings for threshold alerts
+            thresholds        = $script:ThrLatest   # v7.1: latest 5 s resource readings for threshold alerts
             ssd_optimization  = [ordered]@{
                 csv_live_write      = $false
                 live_log_format     = 'jsonl'
@@ -3961,7 +4021,9 @@ function Update-ResourceMetrics {
     }
     $m.sampled_at = (Format-IsoTime)
     $script:LastMetricSample = Get-Date
-    Test-ThresholdRules
+    # v7.1: the v6.1 [SYS] CPU / memory / disk / GPU-usage warnings are merged into the
+    # [EVT] THRESHOLD alerts, so only the GPU temperature warning is still written as [SYS].
+    Test-GpuTemperatureRule
 }
 
 function Write-ThresholdAlert {
@@ -3976,6 +4038,15 @@ function Write-ThresholdAlert {
     }
 }
 
+# v7.1: GPU temperature is not covered by the THRESHOLD alerts, so it stays a [SYS] GPU-CRIT warning.
+function Test-GpuTemperatureRule {
+    $m = $script:Metrics
+    if ($null -ne $m.gpu_temp_c -and [double]$m.gpu_temp_c -ge 88) {
+        Write-ThresholdAlert 'gpu-temp' 'GPU-CRIT' ('The graphics card (GPU) is very hot at ' + $m.gpu_temp_c + ' C - check that the fans and vents are clear so it can cool down.')
+    }
+}
+
+# v6.1 rules, kept only for reference. No longer called since v7.1 (merged into THRESHOLD).
 function Test-ThresholdRules {
     $m = $script:Metrics
     if ($null -ne $m.cpu_pct) {
@@ -4080,8 +4151,8 @@ try {
     # v3: set up the alert hook folder + status.json (running: true).
     Initialize-AlertHook
     Initialize-WatchRules   # v6.5: Live Watch Rules (state\watch-rules.json)
-    Update-SpikeConfig -Force   # v7.0: Live Spike Alerts (optional state\spike-config.json)
-    Update-ThresholdConfig -Force   # v7.0: Live Resource Threshold Alerts (state\thresholds.json)
+    Update-SpikeConfig -Force   # v7.1: Live Spike Alerts (optional state\spike-config.json)
+    Update-ThresholdConfig -Force   # v7.1: Live Resource Threshold Alerts (state\thresholds.json)
     try { Initialize-PowerWatch } catch { Add-RecentError 'PWR' ('Power watch setup failed: ' + $_.Exception.Message) }   # v6.8
     # v6: now that the state folder exists, save the Disk-Space Guard settings.
     Save-DiskGuardSettings
@@ -4280,9 +4351,9 @@ try {
 
         # v6.5: reload Live Watch Rules only when watch-rules.json changed (checked every ~2 s).
         Update-WatchRules
-        # v7.0: reload spike thresholds only when spike-config.json changed (checked every ~10 s).
+        # v7.1: reload spike thresholds only when spike-config.json changed (checked every ~10 s).
         Update-SpikeConfig
-        # v7.0: sample CPU / memory / disks / GPU about every 5 s and raise THRESHOLD / NORMAL alerts.
+        # v7.1: sample CPU / memory / disks / GPU about every 5 s and raise THRESHOLD / NORMAL alerts.
         Update-ThresholdAlerts
         # v6.8: rebuild the file watchers only when watched-folders.json changed (checked every ~2 s).
         Update-FileWatchers

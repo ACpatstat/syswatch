@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v7.0 - Live Log Dashboard</title>
+<title>SysWatch v7.1 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -203,7 +203,7 @@
   button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
   button.mbadge.na { color: var(--muted); }
   button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
-  /* ---- v7.0: prominent quick-filter pills + live feed search ---- */
+  /* ---- v7.1: prominent quick-filter pills + live feed search ---- */
   .quickfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .quickfilters .qlabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
   .quickpill { border-radius: 999px; padding: 9px 20px; font-weight: bold; font-size: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
@@ -213,7 +213,7 @@
   .quickpill[data-quick="ALERTS"] { color: var(--crit); }
   .quickpill[data-quick="DEV"] { color: var(--dev); }
   .quickpill[data-quick="SVC"] { color: var(--svc); }
-  /* ---- v7.0: Devices stream + Record Session ---- */
+  /* ---- v7.1: Devices stream + Record Session ---- */
   .cat[data-cat="DEV"] { color: var(--dev); }
   .b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
   .badge.b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
@@ -230,7 +230,7 @@
   .quickpill.active { background: #14302a; color: #ffffff; outline: 3px solid var(--accent); border-color: var(--accent); }
   #quickSearch { flex: 1 1 260px; min-width: 180px; font-size: 15px; padding: 9px 12px; }
   button.quickclear { padding: 8px 14px; font-weight: bold; }
-  /* ---- v7.0: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
+  /* ---- v7.1: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
   .ssdbadge {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
     font-size: 12px; background: #0e2618; color: #c9f5dc; border: 1px solid #1f7a55; white-space: nowrap;
@@ -239,7 +239,7 @@
   .ssdbadge .ssdmode { color: var(--accent); font-weight: bold; }
   .ssdbadge.warn { background: #2a2408; border-color: #6b5a12; }
   .ssdbadge.high { background: #2e1012; border-color: #7a2a2e; }
-  /* ---- v7.0: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
+  /* ---- v7.1: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
   .recent5 { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; }
   .recent5 .rlabel { font-weight: bold; color: var(--accent); font-size: 14px; white-space: nowrap; }
   .recent5 .ritem { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
@@ -297,7 +297,7 @@
   details.iraw pre { white-space: pre-wrap; word-break: break-all; color: #c3d1dd; font-size: 12px; margin: 8px 0 2px; }
   .inspector-nav { color: var(--muted); font-size: 12px; margin-top: 12px; }
 
-  /* ---- v7.0: Live Watch Rules + Pause Feed / Jump to Latest ---- */
+  /* ---- v7.1: Live Watch Rules + Pause Feed / Jump to Latest ---- */
   .liverules { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
   .liverules h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
   .lrtemplates { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
@@ -325,7 +325,7 @@
   .rtag.hit { background: #4a3608; color: #ffe9b0; border-color: #a8841c; }
   .rreason { color: #ffd27a; font-size: 12px; margin-top: 2px; }
 
-  /* ---- v7.0: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
+  /* ---- v7.1: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
   .v66grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; margin: 0 0 14px; }
   .v66card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .v66head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
@@ -359,7 +359,7 @@
   .tl10-leg:hover { border-color: var(--accent); color: #ffffff; }
   .tl10-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
-  /* ---- v7.0: Watched Folders, Power events, Daily Log Digest ---- */
+  /* ---- v7.1: Watched Folders, Power events, Daily Log Digest ---- */
   .quickpill[data-quick="PWR"] { color: #fbbf24; }
   .cat[data-cat="PWR"] { color: #fbbf24; }
   .b-PWR, .badge.b-PWR { color: #fbbf24; border-color: #78590f; background: #2a2108; }
@@ -384,7 +384,7 @@
   .ddcats { display: flex; flex-wrap: wrap; gap: 6px; }
   .ddcat { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; background: var(--panel2); }
   .ddstorage { margin-top: 10px; color: var(--muted); font-size: 13px; }
-  /* ---- v7.0: Time Range picker, multi-select categories, Saved Views, SPIKE badge ---- */
+  /* ---- v7.1: Time Range picker, multi-select categories, Saved Views, SPIKE badge ---- */
   .trbar, .svpanel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
   .trpill, .msp { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: #d6e2ec; cursor: pointer; }
   .trpill.active, .msp.active { border-color: var(--accent); background: #0f2f3b; color: #7fe3ff; font-weight: bold; }
@@ -408,7 +408,7 @@
   .spiketag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: bold; color: #1a1200; background: #fbbf24; }
   tr.evrow.spike td { background: rgba(251, 191, 36, .10); }
   tr.evrow.spike td:first-child { box-shadow: inset 4px 0 0 #fbbf24; }
-  /* ---- v7.0: Threshold Alerts settings panel, THRESHOLD/NORMAL badges, Log storage line ---- */
+  /* ---- v7.1: Threshold Alerts settings panel, THRESHOLD/NORMAL badges, Log storage line ---- */
   .thpanel { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
   .thhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .thgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 8px; }
@@ -436,7 +436,7 @@
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v7.0 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v7.1 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -748,7 +748,7 @@
     <button class="cat" data-cat="EVT">EVT</button>
     <button class="cat" data-cat="DEV" title="USB and device plug / unplug events">DEV</button>
     <button class="cat" data-cat="PWR" title="Power, sleep, wake, sign-in and lock events">PWR</button>
-    <button class="cat" data-cat="SYS" title="SysWatch resource alerts: CPU, RAM, GPU or disk spikes">SYS</button>
+    <button class="cat" data-cat="SYS" title="Legacy SysWatch resource warnings from older versions. These are also included in ALERTS ONLY.">SYS (legacy)</button>
     <button class="cat needs" data-cat="NEEDS" title="Show only items that may need a look: critical alerts, warnings, CPU/RAM/GPU/disk spikes, Windows errors, repeated errors and Watchlist matches">NEEDS ATTENTION <span class="badgecount" id="needsCount">0</span></button>
     <button class="cat" data-cat="ALERTS">ALERTS ONLY</button>
     <button class="cat" data-cat="WATCHLIST" title="Show only events that match your Watchlist &amp; Alert Rules">WATCHLIST <span class="badgecount" id="watchCount">0</span></button>
@@ -814,7 +814,7 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v7.0 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v7.1 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
 <div id="inspectorBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
 <aside id="eventInspector" class="inspector" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle" aria-hidden="true">
@@ -846,7 +846,7 @@
 <script>
 (function () {
   var state = { category: 'ALL', q: '', date: '', paused: false, followToday: true, debug: false };
-  // v7.0: time range + multi-select event types.
+  // v7.1: time range + multi-select event types.
   var tr = { range: 'live', since: '', until: '', multi: [], historical: false, force: false, lastHistAt: 0 };
   var lastData = null;        // last /api/events response
   var lastDayAll = null;      // whole selected day (for watchlist counts), { date, events }
@@ -1071,7 +1071,7 @@
     if (!data._keep) lastData = data;
     var events = data._keep ? (data.events || []) : viewEvents(data);
     if (!Array.isArray(events)) events = [events];
-    // v7.0: while the feed is paused, keep the visible rows (and inspector rows) frozen.
+    // v7.1: while the feed is paused, keep the visible rows (and inspector rows) frozen.
     var fkey = state.category + '|' + state.q + '|' + state.date + '|' + tr.range + '|' + tr.since + '|' + tr.until + '|' + tr.multi.join(',');
     var skipFeed = feedPaused && !feedForceRender && fkey === feedFrozenFilter && currentEvents.length > 0;
     if (skipFeed) {
@@ -1103,7 +1103,7 @@
       var attn = (state.category === 'NEEDS');
       html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + (reasons.length ? ' watchhit' : '') + (rAlert ? ' rulealert' : (rr.length ? ' rulehit' : '')) + (String(e.action || '').toUpperCase() === 'SPIKE' ? ' spike' : '') + (String(e.action || '').toUpperCase() === 'THRESHOLD' ? ' thresh' : '') + (String(e.action || '').toUpperCase() === 'NORMAL' ? ' normal' : '') + (attn ? ' attention' : '') + (inspectorKey && inspectorKey === key ? ' selected' : '') + '" data-idx="' + idx + '" tabindex="0" title="Click to open the Event Inspector" aria-label="Open the Event Inspector for this event">' +
         '<td class="time" title="' + esc(e.timestamp) + '">' + esc(fmtTime(e.timestamp)) + '</td>' +
-        '<td><span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span>' + (reasons.length ? '<span class="wtag" title="' + esc(reasons.join(' ')) + '">WATCH</span>' : '') + rr.map(function (x) { return '<span class="rtag' + (x.alert ? '' : ' hit') + '" title="' + esc(x.text) + '">' + (x.alert ? 'RULE ALERT' : 'RULE') + '</span>'; }).join('') + '</td>' +
+        '<td><span class="badge b-' + esc(cat) + '">' + (cat === 'SYS' ? 'SYS (legacy)' : esc(cat)) + '</span>' + (reasons.length ? '<span class="wtag" title="' + esc(reasons.join(' ')) + '">WATCH</span>' : '') + rr.map(function (x) { return '<span class="rtag' + (x.alert ? '' : ' hit') + '" title="' + esc(x.text) + '">' + (x.alert ? 'RULE ALERT' : 'RULE') + '</span>'; }).join('') + '</td>' +
         '<td><span class="a-badge">' + esc(e.action) + '</span>' + (String(e.action || '').toUpperCase() === 'SPIKE' ? '<span class="spiketag" title="Spike alert: an unusual burst of activity">SPIKE</span>' : '') + (String(e.action || '').toUpperCase() === 'THRESHOLD' ? '<span class="thtag thr" title="Threshold alert: a resource stayed past its limit">THRESHOLD</span>' : '') + (String(e.action || '').toUpperCase() === 'NORMAL' ? '<span class="thtag nrm" title="Back to normal: the resource is within its limit again">NORMAL</span>' : '') + '<span class="sev ' + esc(sev) + '">' + esc(sev) + '</span></td>' +
         '<td class="detail">' + esc(e.detail) + '</td>' +
         '<td class="plain">' + (attn ? '<span class="why">Why it matters:</span>' : '') + esc(e.plain_english) + reasons.map(function (r) { return '<div class="wreason">' + esc(r) + '</div>'; }).join('') + rr.map(function (x) { return '<div class="rreason">' + esc(x.text) + '</div>'; }).join('') + '</td>' +
@@ -1237,7 +1237,7 @@
     });
   }
 
-  // v7.0: query string for the active time range + multi-select types (empty when live + no multi).
+  // v7.1: query string for the active time range + multi-select types (empty when live + no multi).
   function rangeParams() {
     var p = '';
     if (tr.range && tr.range !== 'live') {
@@ -1273,7 +1273,7 @@
     var rp = rangeParams();
     params += rp;
     if (!rp && !state.followToday && state.date) params += '&date=' + encodeURIComponent(state.date);
-    // v7.0: when the range is in the past, do not keep re-reading it every 1.5 s (live append paused).
+    // v7.1: when the range is in the past, do not keep re-reading it every 1.5 s (live append paused).
     var hist = rangeIsHistorical();
     var skipEvents = hist && !tr.force && lastData && (Date.now() - tr.lastHistAt) < 30000;
     tr.force = false;
@@ -1338,7 +1338,7 @@
     var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
     if (state.debug && wasPaused) { state.paused = false; loadDebug(); state.paused = true; }
   });
-  // v7.0: clicking a row opens the Event Inspector (see below).
+  // v7.1: clicking a row opens the Event Inspector (see below).
 
   $('pauseBtn').addEventListener('click', function () {
     state.paused = !state.paused;
@@ -1349,7 +1349,7 @@
   });
 
 
-  // ---------- v7.0: quick-filter pills + live feed search ----------
+  // ---------- v7.1: quick-filter pills + live feed search ----------
   function syncQuickFilters() {
     Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-quick') === state.category);
@@ -1686,7 +1686,7 @@
   });
 
 
-  // ---------- v7.0: Plain-English Event Inspector ----------
+  // ---------- v7.1: Plain-English Event Inspector ----------
   var inspectorKey = '';        // event key of the row shown in the drawer
   var inspectorEvent = null;    // the event object shown in the drawer
   var inspectorReturnFocus = null;
@@ -1903,7 +1903,7 @@
     var sev = String(e.severity || '').toLowerCase();
     var p = parseEvent(e);
     var x = inspectorExplain(e, p);
-    $('inspectorKind').innerHTML = '<span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span><span class="kind">' + esc(kindOf(cat)) + ' event</span>' +
+    $('inspectorKind').innerHTML = '<span class="badge b-' + esc(cat) + '">' + (cat === 'SYS' ? 'SYS (legacy)' : esc(cat)) + '</span><span class="kind">' + esc(kindOf(cat)) + ' event</span>' +
       '<span class="a-badge">' + esc(e.action) + '</span><span class="sev ' + esc(sev) + '">' + esc(sev) + '</span>';
     $('inspectorSummary').textContent = x.summary;
     $('inspectorContext').innerHTML = esc(x.context) + (x.watch ? ' <span class="watch">' + esc(x.watch) + '</span>' : '');
@@ -1981,7 +1981,7 @@
     } else { fallback(); }
   });
 
-  // ---------- v7.0: Export Filtered (active quick filter + search) ----------
+  // ---------- v7.1: Export Filtered (active quick filter + search) ----------
   function filteredLabel() {
     var names = { ALL: 'All', PROC: 'Process', NET: 'Network', FILE: 'File', ALERTS: 'Alerts' };
     var c = state.category || 'ALL';
@@ -2037,7 +2037,7 @@
   $('exportFilteredCsv').addEventListener('click', function () { exportFiltered('csv'); });
   $('exportFilteredJsonl').addEventListener('click', function () { exportFiltered('jsonl'); });
 
-  // ---------- v7.0: Storage & SSD Mode header badge ----------
+  // ---------- v7.1: Storage & SSD Mode header badge ----------
   function renderSsdBadge(s) {
     var el = $('ssdBadge');
     if (!el || !s) return;
@@ -2061,7 +2061,7 @@
       (ssd.status_interval_sec ? '; status.json is updated about every ' + ssd.status_interval_sec + ' seconds' : '') + '.';
   }
 
-  // ---------- v7.0: Last 5 Minutes live activity summary ----------
+  // ---------- v7.1: Last 5 Minutes live activity summary ----------
   function renderRecent5(s) {
     var r = s && s.recent_5min;
     if (!r) return;
@@ -2074,7 +2074,7 @@
     if (t) t.textContent = r.sentence || '';
   }
 
-  // ---------- v7.0: Storage & SSD Mode clickable popover ----------
+  // ---------- v7.1: Storage & SSD Mode clickable popover ----------
   var lastStatusForPop = null;
   function ctTime(ts) {
     if (!ts) return 'none yet';
@@ -2126,7 +2126,7 @@
   }
 
 
-  // ---------- v7.0: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
+  // ---------- v7.1: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
   var liveRules = [];
   var lrLoadedAt = 0;
   var lrTypeNames = { process: 'App / Process starts', folder: 'Watched folder changes', host: 'Outbound host connects' };
@@ -2253,7 +2253,7 @@
   lrHelp();
   loadLiveRules(true);
 
-  // ---------- v7.0: Pause Feed / Resume + Jump to Latest ----------
+  // ---------- v7.1: Pause Feed / Resume + Jump to Latest ----------
   var feedPaused = false;
   var feedForceRender = false;
   var feedShownKeys = {};
@@ -2307,7 +2307,7 @@
     }
   }, { passive: true });
 
-  // ---- v7.0: Top Resource Hogs + Last 10 Minutes Live Timeline ----
+  // ---- v7.1: Top Resource Hogs + Last 10 Minutes Live Timeline ----
   var lastTopHogsAt = 0;
   var lastTimelineAt = 0;
   function filterByProcessName(procName) {
@@ -2416,7 +2416,7 @@
   });
 
 
-  // ---------- v7.0: Record Session debug bundle ----------
+  // ---------- v7.1: Record Session debug bundle ----------
   var recStart = null;       // ISO start time while recording
   var recLast = null;        // { start, end } of the last finished session
   var recTimer = null;
@@ -2542,7 +2542,7 @@
   }
 
 
-  // ---------- v7.0: Watched Folders & File Watcher ----------
+  // ---------- v7.1: Watched Folders & File Watcher ----------
   var wfPaused = false;
   function wfRender(d) {
     if (!d) return;
@@ -2599,7 +2599,7 @@
     setInterval(wfLoad, 10000);
   }
 
-  // ---------- v7.0: Daily Log Digest (Last 24 Hours) ----------
+  // ---------- v7.1: Daily Log Digest (Last 24 Hours) ----------
   function ddTop(list) {
     if (!list || !list.length) return '<li class="meta">none</li>';
     return list.map(function (x) { return '<li>' + esc(x.name) + ' <span class="meta">(' + esc(String(x.count)) + ')</span></li>'; }).join('');
@@ -2638,7 +2638,7 @@
   }
 
 
-  // ---------- v7.0: Time Range picker + multi-select event types ----------
+  // ---------- v7.1: Time Range picker + multi-select event types ----------
   function updateRangeState(hist, data) {
     var el = $('trState');
     if (!el) return;
@@ -2718,7 +2718,7 @@
     tr.force = true;
   });
 
-  // ---------- v7.0: Saved Views (state\\saved-views.json via /api/saved-views) ----------
+  // ---------- v7.1: Saved Views (state\\saved-views.json via /api/saved-views) ----------
   var savedViews = [];
   function svMsg(t, bad) {
     var el = $('svMsg');
@@ -2854,7 +2854,7 @@
   svLoad();
 
 
-  // ---------- v7.0: Log storage line + Threshold Alerts settings ----------
+  // ---------- v7.1: Log storage line + Threshold Alerts settings ----------
   function renderLogStorageLine(s) {
     var el = $('logStorageLine');
     if (!el || !s) return;
