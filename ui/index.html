@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v6.9 - Live Log Dashboard</title>
+<title>SysWatch v7.0 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -203,7 +203,7 @@
   button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
   button.mbadge.na { color: var(--muted); }
   button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
-  /* ---- v6.9: prominent quick-filter pills + live feed search ---- */
+  /* ---- v7.0: prominent quick-filter pills + live feed search ---- */
   .quickfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .quickfilters .qlabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
   .quickpill { border-radius: 999px; padding: 9px 20px; font-weight: bold; font-size: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
@@ -213,7 +213,7 @@
   .quickpill[data-quick="ALERTS"] { color: var(--crit); }
   .quickpill[data-quick="DEV"] { color: var(--dev); }
   .quickpill[data-quick="SVC"] { color: var(--svc); }
-  /* ---- v6.9: Devices stream + Record Session ---- */
+  /* ---- v7.0: Devices stream + Record Session ---- */
   .cat[data-cat="DEV"] { color: var(--dev); }
   .b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
   .badge.b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
@@ -230,7 +230,7 @@
   .quickpill.active { background: #14302a; color: #ffffff; outline: 3px solid var(--accent); border-color: var(--accent); }
   #quickSearch { flex: 1 1 260px; min-width: 180px; font-size: 15px; padding: 9px 12px; }
   button.quickclear { padding: 8px 14px; font-weight: bold; }
-  /* ---- v6.9: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
+  /* ---- v7.0: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
   .ssdbadge {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
     font-size: 12px; background: #0e2618; color: #c9f5dc; border: 1px solid #1f7a55; white-space: nowrap;
@@ -239,7 +239,7 @@
   .ssdbadge .ssdmode { color: var(--accent); font-weight: bold; }
   .ssdbadge.warn { background: #2a2408; border-color: #6b5a12; }
   .ssdbadge.high { background: #2e1012; border-color: #7a2a2e; }
-  /* ---- v6.9: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
+  /* ---- v7.0: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
   .recent5 { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; }
   .recent5 .rlabel { font-weight: bold; color: var(--accent); font-size: 14px; white-space: nowrap; }
   .recent5 .ritem { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
@@ -297,7 +297,7 @@
   details.iraw pre { white-space: pre-wrap; word-break: break-all; color: #c3d1dd; font-size: 12px; margin: 8px 0 2px; }
   .inspector-nav { color: var(--muted); font-size: 12px; margin-top: 12px; }
 
-  /* ---- v6.9: Live Watch Rules + Pause Feed / Jump to Latest ---- */
+  /* ---- v7.0: Live Watch Rules + Pause Feed / Jump to Latest ---- */
   .liverules { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
   .liverules h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
   .lrtemplates { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
@@ -325,7 +325,7 @@
   .rtag.hit { background: #4a3608; color: #ffe9b0; border-color: #a8841c; }
   .rreason { color: #ffd27a; font-size: 12px; margin-top: 2px; }
 
-  /* ---- v6.9: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
+  /* ---- v7.0: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
   .v66grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; margin: 0 0 14px; }
   .v66card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .v66head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
@@ -359,7 +359,7 @@
   .tl10-leg:hover { border-color: var(--accent); color: #ffffff; }
   .tl10-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
-  /* ---- v6.9: Watched Folders, Power events, Daily Log Digest ---- */
+  /* ---- v7.0: Watched Folders, Power events, Daily Log Digest ---- */
   .quickpill[data-quick="PWR"] { color: #fbbf24; }
   .cat[data-cat="PWR"] { color: #fbbf24; }
   .b-PWR, .badge.b-PWR { color: #fbbf24; border-color: #78590f; background: #2a2108; }
@@ -384,7 +384,7 @@
   .ddcats { display: flex; flex-wrap: wrap; gap: 6px; }
   .ddcat { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; background: var(--panel2); }
   .ddstorage { margin-top: 10px; color: var(--muted); font-size: 13px; }
-  /* ---- v6.9: Time Range picker, multi-select categories, Saved Views, SPIKE badge ---- */
+  /* ---- v7.0: Time Range picker, multi-select categories, Saved Views, SPIKE badge ---- */
   .trbar, .svpanel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
   .trpill, .msp { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: #d6e2ec; cursor: pointer; }
   .trpill.active, .msp.active { border-color: var(--accent); background: #0f2f3b; color: #7fe3ff; font-weight: bold; }
@@ -408,12 +408,35 @@
   .spiketag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: bold; color: #1a1200; background: #fbbf24; }
   tr.evrow.spike td { background: rgba(251, 191, 36, .10); }
   tr.evrow.spike td:first-child { box-shadow: inset 4px 0 0 #fbbf24; }
+  /* ---- v7.0: Threshold Alerts settings panel, THRESHOLD/NORMAL badges, Log storage line ---- */
+  .thpanel { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
+  .thhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .thgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 8px; }
+  .thcard { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--panel); }
+  .thcard.off { opacity: .55; }
+  .thcard h3 { margin: 0 0 6px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .thtoggle { font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid #1f7a55; background: #0f3b2a; color: #4ade80; cursor: pointer; margin-left: auto; }
+  .thtoggle.off { border-color: #7a1f1f; background: #3b0f0f; color: #ff7b7b; }
+  .throw { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
+  .throw label { font-size: 13px; color: #d6e2ec; }
+  .throw input[type=range] { width: 100%; }
+  .thread { font-size: 12px; color: var(--muted); }
+  .thpanel button.thsave { font-size: 13px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--accent); background: #0f2f3b; color: #7fe3ff; cursor: pointer; }
+  .thpanel button.threset { font-size: 13px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: #d6e2ec; cursor: pointer; }
+  .thmsg { color: var(--muted); font-size: 12px; }
+  .logline { margin: 6px 0 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); color: #d6e2ec; font-size: 13px; }
+  .thtag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+  .thtag.thr { color: #1a0000; background: #ff7b7b; }
+  .thtag.nrm { color: #001a0a; background: #4ade80; }
+  tr.evrow.thresh td { background: rgba(255, 123, 123, .10); }
+  tr.evrow.thresh td:first-child { box-shadow: inset 4px 0 0 #ff7b7b; }
+  tr.evrow.normal td:first-child { box-shadow: inset 4px 0 0 #4ade80; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v6.9 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v7.0 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -678,6 +701,43 @@
     <ul class="svlist" id="svList"></ul>
   </section>
 
+  <div class="logline" id="logStorageLine" aria-live="polite">Log storage: checking...</div>
+
+  <details class="thpanel" id="thresholdPanel">
+    <summary class="thhead"><span class="qlabel">Threshold Alerts settings</span> <span class="thmsg" id="thSummary">Get a plain-English alert when CPU, memory, disk space or GPU stays past a limit.</span></summary>
+    <div class="thgrid">
+      <div class="thcard" id="thCardCpu">
+        <h3>CPU <button type="button" class="thtoggle" data-on="cpu_enabled" id="thCpuOn">On</button></h3>
+        <div class="throw"><label id="thCpuLbl" for="thCpu">CPU alert above 90%</label><input type="range" id="thCpu" min="50" max="100" step="1" value="90"></div>
+        <div class="throw"><label id="thCpuSecLbl" for="thCpuSec">for 2 minutes</label><input type="range" id="thCpuSec" min="10" max="1800" step="10" value="120"></div>
+        <div class="thread" id="thCpuNow"></div>
+      </div>
+      <div class="thcard" id="thCardMem">
+        <h3>Memory <button type="button" class="thtoggle" data-on="memory_enabled" id="thMemOn">On</button></h3>
+        <div class="throw"><label id="thMemLbl" for="thMem">Memory alert above 90%</label><input type="range" id="thMem" min="50" max="100" step="1" value="90"></div>
+        <div class="throw"><label id="thMemSecLbl" for="thMemSec">for 2 minutes</label><input type="range" id="thMemSec" min="10" max="1800" step="10" value="120"></div>
+        <div class="thread" id="thMemNow"></div>
+      </div>
+      <div class="thcard" id="thCardDisk">
+        <h3>Disk free space <button type="button" class="thtoggle" data-on="disk_enabled" id="thDiskOn">On</button></h3>
+        <div class="throw"><label id="thDiskCLbl" for="thDiskC">C: alert below 50 GB free</label><input type="range" id="thDiskC" min="1" max="500" step="1" value="50"></div>
+        <div class="throw"><label id="thDiskOLbl" for="thDiskO">Other disks alert below 20 GB free</label><input type="range" id="thDiskO" min="1" max="500" step="1" value="20"></div>
+        <div class="thread" id="thDiskNow"></div>
+      </div>
+      <div class="thcard" id="thCardGpu">
+        <h3>GPU <button type="button" class="thtoggle" data-on="gpu_enabled" id="thGpuOn">On</button></h3>
+        <div class="throw"><label id="thGpuLbl" for="thGpu">GPU alert above 95%</label><input type="range" id="thGpu" min="50" max="100" step="1" value="95"></div>
+        <div class="throw"><label id="thGpuSecLbl" for="thGpuSec">for 2 minutes</label><input type="range" id="thGpuSec" min="10" max="1800" step="10" value="120"></div>
+        <div class="thread" id="thGpuNow"></div>
+      </div>
+    </div>
+    <div class="thhead" style="margin-top:8px">
+      <button type="button" class="thsave" id="thSave">Save thresholds</button>
+      <button type="button" class="threset" id="thReset">Reset to Defaults</button>
+      <span class="thmsg" id="thMsg">Changes reach the logger within about 10 seconds. No restart needed.</span>
+    </div>
+  </details>
+
   <section class="filters">
     <button class="cat active" data-cat="ALL">ALL</button>
     <button class="cat" data-cat="FILE">FILE</button>
@@ -754,7 +814,7 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v6.9 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v7.0 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
 <div id="inspectorBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
 <aside id="eventInspector" class="inspector" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle" aria-hidden="true">
@@ -786,7 +846,7 @@
 <script>
 (function () {
   var state = { category: 'ALL', q: '', date: '', paused: false, followToday: true, debug: false };
-  // v6.9: time range + multi-select event types.
+  // v7.0: time range + multi-select event types.
   var tr = { range: 'live', since: '', until: '', multi: [], historical: false, force: false, lastHistAt: 0 };
   var lastData = null;        // last /api/events response
   var lastDayAll = null;      // whole selected day (for watchlist counts), { date, events }
@@ -1011,7 +1071,7 @@
     if (!data._keep) lastData = data;
     var events = data._keep ? (data.events || []) : viewEvents(data);
     if (!Array.isArray(events)) events = [events];
-    // v6.9: while the feed is paused, keep the visible rows (and inspector rows) frozen.
+    // v7.0: while the feed is paused, keep the visible rows (and inspector rows) frozen.
     var fkey = state.category + '|' + state.q + '|' + state.date + '|' + tr.range + '|' + tr.since + '|' + tr.until + '|' + tr.multi.join(',');
     var skipFeed = feedPaused && !feedForceRender && fkey === feedFrozenFilter && currentEvents.length > 0;
     if (skipFeed) {
@@ -1041,10 +1101,10 @@
       var rr = ruleReasons(e);
       var rAlert = rr.some(function (x) { return x.alert; });
       var attn = (state.category === 'NEEDS');
-      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + (reasons.length ? ' watchhit' : '') + (rAlert ? ' rulealert' : (rr.length ? ' rulehit' : '')) + (String(e.action || '').toUpperCase() === 'SPIKE' ? ' spike' : '') + (attn ? ' attention' : '') + (inspectorKey && inspectorKey === key ? ' selected' : '') + '" data-idx="' + idx + '" tabindex="0" title="Click to open the Event Inspector" aria-label="Open the Event Inspector for this event">' +
+      html += '<tr class="evrow sev-' + esc(sev) + (isOpen ? ' open' : '') + (reasons.length ? ' watchhit' : '') + (rAlert ? ' rulealert' : (rr.length ? ' rulehit' : '')) + (String(e.action || '').toUpperCase() === 'SPIKE' ? ' spike' : '') + (String(e.action || '').toUpperCase() === 'THRESHOLD' ? ' thresh' : '') + (String(e.action || '').toUpperCase() === 'NORMAL' ? ' normal' : '') + (attn ? ' attention' : '') + (inspectorKey && inspectorKey === key ? ' selected' : '') + '" data-idx="' + idx + '" tabindex="0" title="Click to open the Event Inspector" aria-label="Open the Event Inspector for this event">' +
         '<td class="time" title="' + esc(e.timestamp) + '">' + esc(fmtTime(e.timestamp)) + '</td>' +
         '<td><span class="badge b-' + esc(cat) + '">' + esc(cat) + '</span>' + (reasons.length ? '<span class="wtag" title="' + esc(reasons.join(' ')) + '">WATCH</span>' : '') + rr.map(function (x) { return '<span class="rtag' + (x.alert ? '' : ' hit') + '" title="' + esc(x.text) + '">' + (x.alert ? 'RULE ALERT' : 'RULE') + '</span>'; }).join('') + '</td>' +
-        '<td><span class="a-badge">' + esc(e.action) + '</span>' + (String(e.action || '').toUpperCase() === 'SPIKE' ? '<span class="spiketag" title="Spike alert: an unusual burst of activity">SPIKE</span>' : '') + '<span class="sev ' + esc(sev) + '">' + esc(sev) + '</span></td>' +
+        '<td><span class="a-badge">' + esc(e.action) + '</span>' + (String(e.action || '').toUpperCase() === 'SPIKE' ? '<span class="spiketag" title="Spike alert: an unusual burst of activity">SPIKE</span>' : '') + (String(e.action || '').toUpperCase() === 'THRESHOLD' ? '<span class="thtag thr" title="Threshold alert: a resource stayed past its limit">THRESHOLD</span>' : '') + (String(e.action || '').toUpperCase() === 'NORMAL' ? '<span class="thtag nrm" title="Back to normal: the resource is within its limit again">NORMAL</span>' : '') + '<span class="sev ' + esc(sev) + '">' + esc(sev) + '</span></td>' +
         '<td class="detail">' + esc(e.detail) + '</td>' +
         '<td class="plain">' + (attn ? '<span class="why">Why it matters:</span>' : '') + esc(e.plain_english) + reasons.map(function (r) { return '<div class="wreason">' + esc(r) + '</div>'; }).join('') + rr.map(function (x) { return '<div class="rreason">' + esc(x.text) + '</div>'; }).join('') + '</td>' +
         '</tr>';
@@ -1177,7 +1237,7 @@
     });
   }
 
-  // v6.9: query string for the active time range + multi-select types (empty when live + no multi).
+  // v7.0: query string for the active time range + multi-select types (empty when live + no multi).
   function rangeParams() {
     var p = '';
     if (tr.range && tr.range !== 'live') {
@@ -1213,7 +1273,7 @@
     var rp = rangeParams();
     params += rp;
     if (!rp && !state.followToday && state.date) params += '&date=' + encodeURIComponent(state.date);
-    // v6.9: when the range is in the past, do not keep re-reading it every 1.5 s (live append paused).
+    // v7.0: when the range is in the past, do not keep re-reading it every 1.5 s (live append paused).
     var hist = rangeIsHistorical();
     var skipEvents = hist && !tr.force && lastData && (Date.now() - tr.lastHistAt) < 30000;
     tr.force = false;
@@ -1232,6 +1292,7 @@
       renderDisk(res[1].disk_guard);
       renderMetrics(res[1]);
       renderSsdBadge(res[1]);
+      renderLogStorageLine(res[1]);
       renderRecent5(res[1]);
       updateExportFilteredInfo();
       loadNeedsCount();
@@ -1277,7 +1338,7 @@
     var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
     if (state.debug && wasPaused) { state.paused = false; loadDebug(); state.paused = true; }
   });
-  // v6.9: clicking a row opens the Event Inspector (see below).
+  // v7.0: clicking a row opens the Event Inspector (see below).
 
   $('pauseBtn').addEventListener('click', function () {
     state.paused = !state.paused;
@@ -1288,7 +1349,7 @@
   });
 
 
-  // ---------- v6.9: quick-filter pills + live feed search ----------
+  // ---------- v7.0: quick-filter pills + live feed search ----------
   function syncQuickFilters() {
     Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-quick') === state.category);
@@ -1625,7 +1686,7 @@
   });
 
 
-  // ---------- v6.9: Plain-English Event Inspector ----------
+  // ---------- v7.0: Plain-English Event Inspector ----------
   var inspectorKey = '';        // event key of the row shown in the drawer
   var inspectorEvent = null;    // the event object shown in the drawer
   var inspectorReturnFocus = null;
@@ -1920,7 +1981,7 @@
     } else { fallback(); }
   });
 
-  // ---------- v6.9: Export Filtered (active quick filter + search) ----------
+  // ---------- v7.0: Export Filtered (active quick filter + search) ----------
   function filteredLabel() {
     var names = { ALL: 'All', PROC: 'Process', NET: 'Network', FILE: 'File', ALERTS: 'Alerts' };
     var c = state.category || 'ALL';
@@ -1976,7 +2037,7 @@
   $('exportFilteredCsv').addEventListener('click', function () { exportFiltered('csv'); });
   $('exportFilteredJsonl').addEventListener('click', function () { exportFiltered('jsonl'); });
 
-  // ---------- v6.9: Storage & SSD Mode header badge ----------
+  // ---------- v7.0: Storage & SSD Mode header badge ----------
   function renderSsdBadge(s) {
     var el = $('ssdBadge');
     if (!el || !s) return;
@@ -2000,7 +2061,7 @@
       (ssd.status_interval_sec ? '; status.json is updated about every ' + ssd.status_interval_sec + ' seconds' : '') + '.';
   }
 
-  // ---------- v6.9: Last 5 Minutes live activity summary ----------
+  // ---------- v7.0: Last 5 Minutes live activity summary ----------
   function renderRecent5(s) {
     var r = s && s.recent_5min;
     if (!r) return;
@@ -2013,7 +2074,7 @@
     if (t) t.textContent = r.sentence || '';
   }
 
-  // ---------- v6.9: Storage & SSD Mode clickable popover ----------
+  // ---------- v7.0: Storage & SSD Mode clickable popover ----------
   var lastStatusForPop = null;
   function ctTime(ts) {
     if (!ts) return 'none yet';
@@ -2065,7 +2126,7 @@
   }
 
 
-  // ---------- v6.9: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
+  // ---------- v7.0: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
   var liveRules = [];
   var lrLoadedAt = 0;
   var lrTypeNames = { process: 'App / Process starts', folder: 'Watched folder changes', host: 'Outbound host connects' };
@@ -2192,7 +2253,7 @@
   lrHelp();
   loadLiveRules(true);
 
-  // ---------- v6.9: Pause Feed / Resume + Jump to Latest ----------
+  // ---------- v7.0: Pause Feed / Resume + Jump to Latest ----------
   var feedPaused = false;
   var feedForceRender = false;
   var feedShownKeys = {};
@@ -2246,7 +2307,7 @@
     }
   }, { passive: true });
 
-  // ---- v6.9: Top Resource Hogs + Last 10 Minutes Live Timeline ----
+  // ---- v7.0: Top Resource Hogs + Last 10 Minutes Live Timeline ----
   var lastTopHogsAt = 0;
   var lastTimelineAt = 0;
   function filterByProcessName(procName) {
@@ -2355,7 +2416,7 @@
   });
 
 
-  // ---------- v6.9: Record Session debug bundle ----------
+  // ---------- v7.0: Record Session debug bundle ----------
   var recStart = null;       // ISO start time while recording
   var recLast = null;        // { start, end } of the last finished session
   var recTimer = null;
@@ -2481,7 +2542,7 @@
   }
 
 
-  // ---------- v6.9: Watched Folders & File Watcher ----------
+  // ---------- v7.0: Watched Folders & File Watcher ----------
   var wfPaused = false;
   function wfRender(d) {
     if (!d) return;
@@ -2538,7 +2599,7 @@
     setInterval(wfLoad, 10000);
   }
 
-  // ---------- v6.9: Daily Log Digest (Last 24 Hours) ----------
+  // ---------- v7.0: Daily Log Digest (Last 24 Hours) ----------
   function ddTop(list) {
     if (!list || !list.length) return '<li class="meta">none</li>';
     return list.map(function (x) { return '<li>' + esc(x.name) + ' <span class="meta">(' + esc(String(x.count)) + ')</span></li>'; }).join('');
@@ -2577,7 +2638,7 @@
   }
 
 
-  // ---------- v6.9: Time Range picker + multi-select event types ----------
+  // ---------- v7.0: Time Range picker + multi-select event types ----------
   function updateRangeState(hist, data) {
     var el = $('trState');
     if (!el) return;
@@ -2657,7 +2718,7 @@
     tr.force = true;
   });
 
-  // ---------- v6.9: Saved Views (state\\saved-views.json via /api/saved-views) ----------
+  // ---------- v7.0: Saved Views (state\\saved-views.json via /api/saved-views) ----------
   var savedViews = [];
   function svMsg(t, bad) {
     var el = $('svMsg');
@@ -2791,6 +2852,117 @@
   $('svName').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') $('svSave').click(); });
   syncRangeUi();
   svLoad();
+
+
+  // ---------- v7.0: Log storage line + Threshold Alerts settings ----------
+  function renderLogStorageLine(s) {
+    var el = $('logStorageLine');
+    if (!el || !s) return;
+    var line = s.log_storage_line || (s.disk_guard && s.disk_guard.log_storage_line) || '';
+    if (!line && s.disk_guard) {
+      var g = s.disk_guard;
+      line = 'Log storage: ' + (typeof g.used_mb === 'number' ? g.used_mb.toFixed(1) : '?') + ' MB of ' + g.max_mb + ' MB used (' + Math.round(g.pct_used || 0) + '%).';
+    }
+    el.textContent = line || 'Log storage: not available.';
+  }
+  var thState = { cpu_enabled: true, memory_enabled: true, disk_enabled: true, gpu_enabled: true };
+  var thDirty = false;
+  function thDur(sec) {
+    sec = Number(sec) || 0;
+    if (sec < 60) return sec + ' second' + (sec === 1 ? '' : 's');
+    var m = Math.floor(sec / 60), r = sec % 60;
+    var t = m + ' minute' + (m === 1 ? '' : 's');
+    if (r) t += ' ' + r + ' second' + (r === 1 ? '' : 's');
+    return t;
+  }
+  function thLabels() {
+    $('thCpuLbl').textContent = 'CPU alert above ' + $('thCpu').value + '%';
+    $('thCpuSecLbl').textContent = 'for ' + thDur($('thCpuSec').value);
+    $('thMemLbl').textContent = 'Memory alert above ' + $('thMem').value + '%';
+    $('thMemSecLbl').textContent = 'for ' + thDur($('thMemSec').value);
+    $('thDiskCLbl').textContent = 'C: alert below ' + $('thDiskC').value + ' GB free';
+    $('thDiskOLbl').textContent = 'Other disks alert below ' + $('thDiskO').value + ' GB free';
+    $('thGpuLbl').textContent = 'GPU alert above ' + $('thGpu').value + '%';
+    $('thGpuSecLbl').textContent = 'for ' + thDur($('thGpuSec').value);
+    var cards = { cpu_enabled: 'thCardCpu', memory_enabled: 'thCardMem', disk_enabled: 'thCardDisk', gpu_enabled: 'thCardGpu' };
+    Array.prototype.forEach.call(document.querySelectorAll('.thtoggle'), function (b) {
+      var k = b.getAttribute('data-on');
+      var on = !!thState[k];
+      b.textContent = on ? 'On' : 'Off';
+      b.classList.toggle('off', !on);
+      b.title = on ? 'Alerts for this are on. Click to turn them off.' : 'Alerts for this are off. Click to turn them on.';
+      if ($(cards[k])) $(cards[k]).classList.toggle('off', !on);
+    });
+  }
+  function thApply(j) {
+    if (!j || !j.thresholds) return;
+    var t = j.thresholds;
+    if (!thDirty) {
+      $('thCpu').value = t.cpu; $('thCpuSec').value = t.cpu_sec;
+      $('thMem').value = t.memory; $('thMemSec').value = t.memory_sec;
+      $('thDiskC').value = t.disk_c_gb; $('thDiskO').value = t.disk_other_gb;
+      $('thGpu').value = t.gpu; $('thGpuSec').value = t.gpu_sec;
+      thState.cpu_enabled = t.cpu_enabled !== false;
+      thState.memory_enabled = t.memory_enabled !== false;
+      thState.disk_enabled = t.disk_enabled !== false;
+      thState.gpu_enabled = t.gpu_enabled !== false;
+    }
+    var r = j.readings;
+    if (r) {
+      $('thCpuNow').textContent = (r.cpu_pct !== undefined && r.cpu_pct !== null) ? 'CPU right now: about ' + Math.round(r.cpu_pct) + '%' : '';
+      $('thMemNow').textContent = (r.memory_pct !== undefined && r.memory_pct !== null) ? 'Memory right now: about ' + Math.round(r.memory_pct) + '%' : '';
+      if (r.disk_free_gb) {
+        var parts = [];
+        for (var d in r.disk_free_gb) { if (Object.prototype.hasOwnProperty.call(r.disk_free_gb, d)) parts.push(d + ' ' + r.disk_free_gb[d] + ' GB free'); }
+        $('thDiskNow').textContent = parts.length ? 'Right now: ' + parts.join(', ') : '';
+      }
+      $('thGpuNow').textContent = (r.gpu_supported === false) ? 'GPU usage is not available on this PC, so GPU alerts are skipped.' : ((r.gpu_pct !== undefined && r.gpu_pct !== null) ? 'GPU right now: about ' + Math.round(r.gpu_pct) + '%' : '');
+    }
+    thLabels();
+  }
+  function thLoad() {
+    fetch('/api/thresholds', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(thApply).catch(function () { });
+  }
+  function thPost(body, okText) {
+    return fetch('/api/thresholds', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'X-SysWatch-Control': '1' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (res) {
+      var m = $('thMsg');
+      if (!res.ok || !res.j.ok) { m.textContent = (res.j && res.j.error) || 'Could not save the thresholds.'; m.style.color = '#ff7b7b'; return; }
+      thDirty = false;
+      thApply(res.j);
+      m.textContent = okText || res.j.message || 'Saved.';
+      m.style.color = '';
+    }).catch(function () { $('thMsg').textContent = 'Dashboard server not reachable.'; });
+  }
+  ['thCpu', 'thCpuSec', 'thMem', 'thMemSec', 'thDiskC', 'thDiskO', 'thGpu', 'thGpuSec'].forEach(function (id) {
+    $(id).addEventListener('input', function () { thDirty = true; thLabels(); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.thtoggle'), function (b) {
+    b.addEventListener('click', function () {
+      var k = b.getAttribute('data-on');
+      thState[k] = !thState[k];
+      thDirty = true;
+      thLabels();
+    });
+  });
+  $('thSave').addEventListener('click', function () {
+    thPost({
+      op: 'set',
+      cpu: Number($('thCpu').value), cpu_sec: Number($('thCpuSec').value), cpu_enabled: !!thState.cpu_enabled,
+      memory: Number($('thMem').value), memory_sec: Number($('thMemSec').value), memory_enabled: !!thState.memory_enabled,
+      disk_c_gb: Number($('thDiskC').value), disk_other_gb: Number($('thDiskO').value), disk_enabled: !!thState.disk_enabled,
+      gpu: Number($('thGpu').value), gpu_sec: Number($('thGpuSec').value), gpu_enabled: !!thState.gpu_enabled
+    }, 'Thresholds saved. The logger uses them within about 10 seconds.');
+  });
+  $('thReset').addEventListener('click', function () {
+    thPost({ op: 'reset' }, 'Thresholds reset to the defaults (CPU 90% for 2 min, memory 90% for 2 min, C: below 50 GB, other disks below 20 GB, GPU 95% for 2 min).');
+  });
+  thLabels();
+  thLoad();
+  setInterval(thLoad, 10000);
 
   applyDebugUi();
   load();
