@@ -115,6 +115,17 @@ Example feed line:
    This creates `SysWatch.lnk` on your Desktop pointing to
    `Start-SysWatch.bat` in this folder.
 
+   To refresh only the descriptions of the three existing Desktop shortcuts
+   after an update, run:
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Refresh-Shortcuts.ps1
+   ```
+
+   It reads the version from `syswatch.ps1` and changes only the descriptions.
+   It keeps each shortcut's target, arguments, working folder and icon, skips
+   shortcuts that do not exist, and never uses OneDrive.
+
 From PowerShell you can also run `.\syswatch.ps1` directly. If Windows says
 scripts are disabled, use the `.bat` file: it runs PowerShell with
 `-ExecutionPolicy Bypass` for that one run only.
@@ -654,6 +665,7 @@ SysWatch). Delete it whenever you like while SysWatch is not running.
 | `syswatch.ps1` | The monitor itself. |
 | `Start-SysWatch.bat` | Double-click launcher. |
 | `Create-DesktopShortcut.ps1` | Creates `SysWatch.lnk`, `SysWatch Dashboard.lnk` and `SysWatch Auto-Start.lnk` on the local Desktop only (never OneDrive). |
+| `tools\Refresh-Shortcuts.ps1` | Updates only the descriptions of the three existing local Desktop shortcuts to the current SysWatch version. |
 | `Toggle-AutoStart.ps1` | **v5**: turns the Auto-Start Background Logger ON/OFF, shows its status, or opens the simple menu. |
 | `Toggle-AutoStart.bat` | **v5**: double-click to open the Auto-Start menu. |
 | `README.md` | This file. |
