@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v7.2 live web dashboard server (localhost only).
+    SysWatch v7.2.1 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -61,7 +61,7 @@ param(
     [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v7.2'
+$script:Version = 'v7.2.1'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -628,7 +628,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"ALERTS\":").Append(cAlerts);
         sb.Append("},");
         sb.Append("\"critical_count\":").Append(cCrit).Append(',');
-        sb.Append("\"engine\":\"csharp-v7.2\",");
+        sb.Append("\"engine\":\"csharp-v7.2.1\",");
         sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
         sb.Append("\"events\":[");
         for (int k = 0; k < take; k++) {
@@ -739,7 +739,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"alerts\":").Append(tAlerts).Append(",\"dev\":").Append(tDev).Append(",\"svc\":").Append(tSvc).Append(",\"pwr\":").Append(tPwr).Append(",\"other\":").Append(tOther).Append(",\"total\":").Append(tAll).Append("},");
         sb.Append("\"peak_minute\":\"").Append(peakLabel).Append("\",\"peak_count\":").Append(peakCount).Append(',');
         sb.Append("\"summary\":\"").Append(JsonEsc(summary)).Append("\",");
-        sb.Append("\"engine\":\"csharp-v7.2\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
+        sb.Append("\"engine\":\"csharp-v7.2.1\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
         r.Body = new UTF8Encoding(false).GetBytes(sb.ToString());
         return r;
     }
@@ -1223,7 +1223,7 @@ public class SysWatchEngine66 {
 
         string gen = now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
         StringBuilder j = new StringBuilder(8192);
-        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v7.2\",");
+        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v7.2.1\",");
         j.Append("\"generated_at\":\"").Append(gen).Append("\",");
         j.Append("\"window_start\":\"").Append(from.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)).Append("\",");
         j.Append("\"window_end\":\"").Append(gen).Append("\",");
@@ -1294,7 +1294,7 @@ public class SysWatchEngine66 {
         return r;
     }
 
-    // ---------------- v7.2: time range + multi-select categories ----------------
+    // ---------------- v7.2.1: time range + multi-select categories ----------------
     public string RangeError = "";
 
     static string ReadAllShared(string file) {
@@ -1343,7 +1343,7 @@ public class SysWatchEngine66 {
         public long MatchedTotal = 0;
     }
 
-    // v7.2: byte-level helpers so a 150 MB daily log (360k lines) is scanned without
+    // v7.2.1: byte-level helpers so a 150 MB daily log (360k lines) is scanned without
     // creating a string per line. Only the rows that are returned are decoded.
     static readonly byte[] KTimestamp = Encoding.ASCII.GetBytes("\"timestamp\":\"");
     static readonly byte[] KCategory = Encoding.ASCII.GetBytes("\"category\":\"");
@@ -1550,7 +1550,7 @@ public class SysWatchEngine66 {
         return q;
     }
 
-    // v7.2: /api/events with time range and/or multi-select categories.
+    // v7.2.1: /api/events with time range and/or multi-select categories.
     public static SysWatchEngine66 QueryEventsRange(string[] files, string category, string query, string severity, bool alertsOnly,
             int limit, int offset, string date, string today, string[] dates, string generatedAt,
             string rangeName, string sinceIso, string untilIso, bool historical) {
@@ -1637,7 +1637,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"ALERTS\":").Append(s.cAlerts);
         sb.Append("},");
         sb.Append("\"critical_count\":").Append(s.cCrit).Append(',');
-        sb.Append("\"engine\":\"csharp-v7.2\",");
+        sb.Append("\"engine\":\"csharp-v7.2.1\",");
         sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
         sb.Append("\"events\":[");
         for (int k = 0; k < take; k++) {
@@ -1649,7 +1649,7 @@ public class SysWatchEngine66 {
         return r;
     }
 
-    // v7.2: /api/export with time range and/or multi-select categories. Newest first.
+    // v7.2.1: /api/export with time range and/or multi-select categories. Newest first.
     public static SysWatchEngine66 BuildRange(string[] files, string format, string category, string query, bool alertsOnly, int limit,
             string date, string version, string generatedAt, string rangeName, string sinceIso, string untilIso) {
         SysWatchEngine66 r = new SysWatchEngine66();
@@ -1739,7 +1739,7 @@ function Send-ChunkedBytes {
 
 
 # =====================================================================
-#  v7.2: TIME RANGE + MULTI-SELECT CATEGORIES
+#  v7.2.1: TIME RANGE + MULTI-SELECT CATEGORIES
 # =====================================================================
 #  /api/events and /api/export accept:
 #    range=15m | 1h | today | yesterday | custom   (custom uses since / until)
@@ -1771,7 +1771,7 @@ function Format-RangeIso {
     return ([datetimeoffset]$Dto).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
 }
 
-# Returns $null when the request does not use v7.2 range / multi-category features.
+# Returns $null when the request does not use v7.2.1 range / multi-category features.
 # Otherwise: active, range, since, until (DateTimeOffset or $null), since_iso, until_iso,
 #            historical, files, date, multi, error
 function Resolve-EventRange {
@@ -1900,7 +1900,7 @@ function Send-EventsFast {
         $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
         $dates = [string[]]@(Get-LogDates)
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
-        # v7.2: time range and/or multi-select categories.
+        # v7.2.1: time range and/or multi-select categories.
         $rg = $null
         try { $rg = Resolve-EventRange $Query } catch { $rg = $null }
         if ($null -ne $rg) {
@@ -1911,7 +1911,7 @@ function Send-EventsFast {
             try {
                 $r = [SysWatchEngine66]::QueryEventsRange([string[]]$rg.files, $category, $q, $sev, $alertsOnly, $limit, $offset, [string]$rg.date, $today, $dates, $gen, [string]$rg.range, [string]$rg.since_iso, [string]$rg.until_iso, [bool]$rg.historical)
                 $sw.Stop()
-                try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.2' } catch { }
+                try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.2.1' } catch { }
                 try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
                 Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
                 return
@@ -1923,7 +1923,7 @@ function Send-EventsFast {
         try {
             $r = [SysWatchEngine66]::QueryEvents($file, $category, $q, $sev, $alertsOnly, $limit, $offset, $date, $today, $dates, $gen)
             $sw.Stop()
-            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.2' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.2.1' } catch { }
             try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
             Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
             return
@@ -2147,7 +2147,7 @@ function Send-Export {
         $alertsOnly = ($alertsOnlyText -eq '1' -or $alertsOnlyText -eq 'true' -or $alertsOnlyText -eq 'yes')
         $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
-        # v7.2: time range and/or multi-select categories.
+        # v7.2.1: time range and/or multi-select categories.
         $rg = $null
         try { $rg = Resolve-EventRange $Query } catch { $rg = $null }
         if ($null -ne $rg -and $rg.error) {
@@ -2176,7 +2176,7 @@ function Send-Export {
             try { $Context.Response.Headers['X-SysWatch-Export-Rows'] = [string]$r.Rows } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Matched'] = [string]$r.Matched } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v7.2' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v7.2.1' } catch { }
             Send-ChunkedBytes $Context 200 $type ([byte[]]$r.Body)
             return
         }
@@ -2342,8 +2342,8 @@ function Get-StatusResponse {
             $resp['disk_guard']['rotation_status'] = $span.rotation_status
         }
     } catch { }
-    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v7.2' } else { 'powershell' })
-    # v7.2: plain-English log storage line for the dashboard.
+    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v7.2.1' } else { 'powershell' })
+    # v7.2.1: plain-English log storage line for the dashboard.
     try {
         $g = $resp['disk_guard']
         if ($g) {
@@ -2773,7 +2773,7 @@ function Invoke-LogRetention {
     }
 }
 
-# v7.2: Alert Episodes Timeline engine (compiled once).
+# v7.2.1: Alert Episodes Timeline engine (compiled once).
 $script:EpisodesReady = $false
 try {
     if (-not ('SysWatchEpisodes72' -as [type])) {
@@ -2785,7 +2785,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Diagnostics;
 
-// v7.2: Alert Episodes Timeline. Groups THRESHOLD/NORMAL alerts, SPIKE alerts and
+// v7.2.1: Alert Episodes Timeline. Groups THRESHOLD/NORMAL alerts, SPIKE alerts and
 // legacy [SYS] resource warnings into episodes. Read-only scan of the JSONL logs.
 public static class SysWatchEpisodes72 {
     class Ev {
@@ -2869,7 +2869,11 @@ public static class SysWatchEpisodes72 {
                 }
             } else if (e.Kind == 2) {
                 Ep ep;
-                if (lastSpike.TryGetValue(e.Key, out ep) && (e.T - ep.Last).TotalSeconds <= spikeDedupeSec + 120) {
+                double spikeMergeSec = spikeDedupeSec + 120;
+                // Service restarts are detected over a 10-minute window; treat repeated
+                // restart alerts for the same service within 30 minutes as one episode.
+                if (e.Key.StartsWith("spike:svc:", StringComparison.Ordinal)) spikeMergeSec = Math.Max(spikeMergeSec, 1800);
+                if (lastSpike.TryGetValue(e.Key, out ep) && (e.T - ep.Last).TotalSeconds <= spikeMergeSec) {
                     ep.Last = e.T; ep.End = e.T;
                 } else {
                     ep = new Ep();
@@ -2921,7 +2925,7 @@ public static class SysWatchEpisodes72 {
         sel.Sort(delegate(Ep x, Ep y) { return y.Start.CompareTo(x.Start); });
 
         StringBuilder sb = new StringBuilder();
-        sb.Append("{\"ok\":true,\"version\":\"").Append(Esc(version)).Append("\",\"engine\":\"csharp-v7.2\",\"range\":\"").Append(Esc(range ?? "")).Append("\"");
+        sb.Append("{\"ok\":true,\"version\":\"").Append(Esc(version)).Append("\",\"engine\":\"csharp-v7.2.1\",\"range\":\"").Append(Esc(range ?? "")).Append("\"");
         sb.Append(",\"since\":\"").Append(Esc(sinceIso ?? "")).Append("\",\"until\":\"").Append(Esc(untilIso ?? "")).Append("\"");
         int ongoing = 0, thr = 0, spk = 0, leg = 0;
         Ep longest = null; double longestSec = -1;
@@ -2999,8 +3003,10 @@ public static class SysWatchEpisodes72 {
         if (ep.Kind == "spike") {
             string n = ep.Bursts > 1 ? ep.Bursts + " bursts" : "1 burst";
             string pk = double.IsNaN(ep.Peak) ? "" : ", largest " + ep.Peak.ToString("0", CultureInfo.InvariantCulture);
-            string span = dur >= 60 ? " over " + DurText(dur) : "";
-            return "Spike: " + ep.Label + " - " + n + span + " " + when + pk + ".";
+            string at = "at " + ep.Start.ToString("h:mm tt", CultureInfo.InvariantCulture);
+            if (ep.End.ToString("h:mm tt", CultureInfo.InvariantCulture) != ep.Start.ToString("h:mm tt", CultureInfo.InvariantCulture) && dur >= 60)
+                at = "from " + ep.Start.ToString("h:mm tt", CultureInfo.InvariantCulture) + " to " + ep.End.ToString("h:mm tt", CultureInfo.InvariantCulture);
+            return "Spike: " + ep.Label + " " + at + " - " + n + " " + when + pk + ".";
         }
         return "Legacy resource warning (" + ep.Metric + ") " + when + (ep.Alerts > 1 ? ", " + ep.Alerts + " times" : "") + peak + ".";
     }
@@ -4293,7 +4299,7 @@ function Send-SessionBundle {
     $sw.Stop()
     try { $Context.Response.Headers['X-SysWatch-Session-Events'] = [string]$r.SessionEvents } catch { }
     try { $Context.Response.Headers['X-SysWatch-Session-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v7.2' } catch { }
+    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v7.2.1' } catch { }
     if ($format -eq 'jsonl') {
         try { $Context.Response.Headers['Content-Disposition'] = 'attachment; filename="syswatch-session-' + $stamp + '.jsonl"' } catch { }
         Send-ChunkedBytes $Context 200 'application/x-ndjson; charset=utf-8' ($Utf8.GetBytes([string]$r.SessionJsonl))
@@ -4546,7 +4552,7 @@ function New-DailyDigest {
     $r = [SysWatchEngine66]::DailyDigest([string[]]$files, [datetimeoffset]$now, $script:Version, $storageText, $storageJson)
     $json = [string]$r.DigestJson
     $txt = [string]$r.DigestText
-    # v7.2: add an Alert Episodes section (count, longest, top summaries) for the last 24 hours.
+    # v7.2.1: add an Alert Episodes section (count, longest, top summaries) for the last 24 hours.
     try {
         if ($script:EpisodesReady) {
             $epNow = [datetimeoffset]$now
@@ -4576,7 +4582,7 @@ function New-DailyDigest {
     return [ordered]@{ json = $json; total_ms = [math]::Round($sw.Elapsed.TotalMilliseconds, 1); engine_ms = [long]$r.DigestMs }
 }
 
-# v7.2: Alert Episodes Timeline.
+# v7.2.1: Alert Episodes Timeline.
 function Get-EpisodesJson {
     param($Range)
     $now = [datetimeoffset](Get-Date)
@@ -4683,7 +4689,7 @@ function Send-DailyDigest {
 }
 
 # =====================================================================
-#  v7.2: SAVED VIEWS  (state\saved-views.json)
+#  v7.2.1: SAVED VIEWS  (state\saved-views.json)
 # =====================================================================
 #  GET  /api/saved-views   list saved views (seeds 3 starter views if the file is missing)
 #  POST /api/saved-views   op = add | rename | delete   (localhost dashboard only,
@@ -4936,7 +4942,7 @@ function Invoke-SavedViewsChange {
 }
 
 # =====================================================================
-#  v7.2: THRESHOLD SETTINGS API  (state\thresholds.json)
+#  v7.2.1: THRESHOLD SETTINGS API  (state\thresholds.json)
 # =====================================================================
 #  GET  /api/thresholds   current thresholds + defaults + latest readings
 #  POST /api/thresholds   op = set | reset   (localhost dashboard only,
@@ -5180,14 +5186,14 @@ function Handle-Request {
             Send-Json $Context ([int]$wf.code) $wf.body
             return
         } elseif ($path -eq '/api/thresholds') {
-            # v7.2: set / reset the resource alert thresholds.
+            # v7.2.1: set / reset the resource alert thresholds.
             $bodyText = ''
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $th = Invoke-ThresholdsChange $bodyText
             Send-Json $Context ([int]$th.code) $th.body
             return
         } elseif ($path -eq '/api/saved-views') {
-            # v7.2: add / rename / delete a saved view.
+            # v7.2.1: add / rename / delete a saved view.
             $bodyText = ''
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $sv = Invoke-SavedViewsChange $bodyText

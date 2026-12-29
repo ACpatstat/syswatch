@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v7.2 - Live Log Dashboard</title>
+<title>SysWatch v7.2.1 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -203,7 +203,7 @@
   button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
   button.mbadge.na { color: var(--muted); }
   button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
-  /* ---- v7.2: prominent quick-filter pills + live feed search ---- */
+  /* ---- v7.2.1: prominent quick-filter pills + live feed search ---- */
   .quickfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .quickfilters .qlabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
   .quickpill { border-radius: 999px; padding: 9px 20px; font-weight: bold; font-size: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
@@ -213,7 +213,7 @@
   .quickpill[data-quick="ALERTS"] { color: var(--crit); }
   .quickpill[data-quick="DEV"] { color: var(--dev); }
   .quickpill[data-quick="SVC"] { color: var(--svc); }
-  /* ---- v7.2: Devices stream + Record Session ---- */
+  /* ---- v7.2.1: Devices stream + Record Session ---- */
   .cat[data-cat="DEV"] { color: var(--dev); }
   .b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
   .badge.b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
@@ -230,7 +230,7 @@
   .quickpill.active { background: #14302a; color: #ffffff; outline: 3px solid var(--accent); border-color: var(--accent); }
   #quickSearch { flex: 1 1 260px; min-width: 180px; font-size: 15px; padding: 9px 12px; }
   button.quickclear { padding: 8px 14px; font-weight: bold; }
-  /* ---- v7.2: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
+  /* ---- v7.2.1: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
   .ssdbadge {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
     font-size: 12px; background: #0e2618; color: #c9f5dc; border: 1px solid #1f7a55; white-space: nowrap;
@@ -239,7 +239,7 @@
   .ssdbadge .ssdmode { color: var(--accent); font-weight: bold; }
   .ssdbadge.warn { background: #2a2408; border-color: #6b5a12; }
   .ssdbadge.high { background: #2e1012; border-color: #7a2a2e; }
-  /* ---- v7.2: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
+  /* ---- v7.2.1: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
   .recent5 { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; }
   .recent5 .rlabel { font-weight: bold; color: var(--accent); font-size: 14px; white-space: nowrap; }
   .recent5 .ritem { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
@@ -297,7 +297,7 @@
   details.iraw pre { white-space: pre-wrap; word-break: break-all; color: #c3d1dd; font-size: 12px; margin: 8px 0 2px; }
   .inspector-nav { color: var(--muted); font-size: 12px; margin-top: 12px; }
 
-  /* ---- v7.2: Live Watch Rules + Pause Feed / Jump to Latest ---- */
+  /* ---- v7.2.1: Live Watch Rules + Pause Feed / Jump to Latest ---- */
   .liverules { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
   .liverules h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
   .lrtemplates { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
@@ -325,7 +325,7 @@
   .rtag.hit { background: #4a3608; color: #ffe9b0; border-color: #a8841c; }
   .rreason { color: #ffd27a; font-size: 12px; margin-top: 2px; }
 
-  /* ---- v7.2: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
+  /* ---- v7.2.1: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
   .v66grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; margin: 0 0 14px; }
   .v66card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .v66head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
@@ -359,7 +359,7 @@
   .tl10-leg:hover { border-color: var(--accent); color: #ffffff; }
   .tl10-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
-  /* ---- v7.2: Watched Folders, Power events, Daily Log Digest ---- */
+  /* ---- v7.2.1: Watched Folders, Power events, Daily Log Digest ---- */
   .quickpill[data-quick="PWR"] { color: #fbbf24; }
   .cat[data-cat="PWR"] { color: #fbbf24; }
   .b-PWR, .badge.b-PWR { color: #fbbf24; border-color: #78590f; background: #2a2108; }
@@ -378,13 +378,14 @@
   .wfform input { min-width: 340px; padding: 6px 8px; }
   .ddoverview { font-size: 15px; line-height: 1.55; color: #e6eef5; background: var(--panel2); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 14px; }
   .ddgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 10px; }
+  .ddgrid > div { min-width: 0; overflow-wrap: anywhere; }
   .ddgrid h3 { margin: 0 0 6px; font-size: 14px; color: var(--accent); }
   .ddlist { margin: 0; padding-left: 22px; font-size: 13px; color: #c3d1dd; line-height: 1.5; }
   ul.ddlist { padding-left: 16px; }
   .ddcats { display: flex; flex-wrap: wrap; gap: 6px; }
   .ddcat { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; background: var(--panel2); }
   .ddstorage { margin-top: 10px; color: var(--muted); font-size: 13px; }
-  /* ---- v7.2: Time Range picker, multi-select categories, Saved Views, SPIKE badge ---- */
+  /* ---- v7.2.1: Time Range picker, multi-select categories, Saved Views, SPIKE badge ---- */
   .trbar, .svpanel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
   .trpill, .msp { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: #d6e2ec; cursor: pointer; }
   .trpill.active, .msp.active { border-color: var(--accent); background: #0f2f3b; color: #7fe3ff; font-weight: bold; }
@@ -408,7 +409,7 @@
   .spiketag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: bold; color: #1a1200; background: #fbbf24; }
   tr.evrow.spike td { background: rgba(251, 191, 36, .10); }
   tr.evrow.spike td:first-child { box-shadow: inset 4px 0 0 #fbbf24; }
-  /* ---- v7.2: Threshold Alerts settings panel, THRESHOLD/NORMAL badges, Log storage line ---- */
+  /* ---- v7.2.1: Threshold Alerts settings panel, THRESHOLD/NORMAL badges, Log storage line ---- */
   .thpanel { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
   .thhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .thgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 8px; }
@@ -431,28 +432,34 @@
   tr.evrow.thresh td { background: rgba(255, 123, 123, .10); }
   tr.evrow.thresh td:first-child { box-shadow: inset 4px 0 0 #ff7b7b; }
   tr.evrow.normal td:first-child { box-shadow: inset 4px 0 0 #4ade80; }
-  /* v7.2: Alert Episodes Timeline */
-  .eppanel { margin: 10px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 8px 12px; }
-  .eppanel summary { cursor: pointer; font-weight: bold; }
-  .eplist { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-  .epcard { border: 1px solid var(--line); border-left: 4px solid #f59e0b; border-radius: 6px; padding: 6px 10px; cursor: pointer; background: #0d1620; }
+  /* v7.2.1: Alert Episodes Timeline */
+  .eppanel { margin: 10px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 10px 12px; }
+  .eppanel > summary { cursor: pointer; font-weight: bold; font-size: 15px; }
+  .eppanel > .note { margin: 6px 0 0; color: #c3d0dc; }
+  .eplist { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 560px; overflow-y: auto; padding-right: 4px; scrollbar-gutter: stable; }
+  .epcard { flex: 0 0 auto; border: 1px solid var(--line); border-left: 4px solid #f59e0b; border-radius: 6px; padding: 8px 10px; cursor: pointer; background: #0d1620; overflow-wrap: anywhere; }
   .epcard:hover { border-color: var(--accent); }
+  .epcard:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .epcard.spike { border-left-color: #a78bfa; }
   .epcard.legacy { border-left-color: #fb923c; }
-  .epcard.ongoing { border-left-color: #ef4444; }
-  .epmeta { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .epbadge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); margin-right: 6px; }
-  .epbadge.on { color: #fecaca; border-color: #ef4444; background: #3b0d0d; animation: eppulse 1.4s ease-in-out infinite; }
-  @keyframes eppulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-  .epdetail { margin-top: 6px; }
-  .epdetail li { cursor: pointer; }
-  .epdetail li:hover { text-decoration: underline; }
+  .epcard.ongoing { border-left-color: #ef4444; background: #19131a; }
+  .ephead { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; line-height: 1.5; }
+  .epsummary { flex: 1 1 360px; min-width: 0; color: #e6eef5; }
+  .epmeta { color: #b4c3d0; font-size: 12px; margin-top: 4px; line-height: 1.5; }
+  .epbadge { display: inline-block; font-size: 11px; line-height: 18px; padding: 0 7px; border-radius: 999px; border: 1px solid #425466; color: #c3d0dc; white-space: nowrap; text-align: center; }
+  .epbadge.state { min-width: 68px; }
+  .epbadge.on { color: #fff1f1; border-color: #ff6b6b; background: #7f1d1d; font-weight: bold; animation: eppulse 1.4s ease-in-out infinite; }
+  @keyframes eppulse { 0%, 100% { background: #9f2727; box-shadow: 0 0 0 1px rgba(255,107,107,.65); } 50% { background: #5f1717; box-shadow: 0 0 0 4px rgba(255,107,107,0); } }
+  @media (prefers-reduced-motion: reduce) { .epbadge.on { animation: none; } }
+  .epdetail { margin: 8px 0 0; padding: 8px 8px 2px 22px; border-top: 1px solid var(--line); }
+  .epdetail li { cursor: pointer; margin: 0 0 6px; padding: 4px 6px; border-radius: 4px; line-height: 1.45; color: #e6eef5; }
+  .epdetail li:hover { background: #17293a; text-decoration: underline; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v7.2 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v7.2.1 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -837,7 +844,7 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v7.2 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v7.2.1 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
 <div id="inspectorBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
 <aside id="eventInspector" class="inspector" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle" aria-hidden="true">
@@ -869,7 +876,7 @@
 <script>
 (function () {
   var state = { category: 'ALL', q: '', date: '', paused: false, followToday: true, debug: false };
-  // v7.2: time range + multi-select event types.
+  // v7.2.1: time range + multi-select event types.
   var tr = { range: 'live', since: '', until: '', multi: [], historical: false, force: false, lastHistAt: 0 };
   var lastData = null;        // last /api/events response
   var lastDayAll = null;      // whole selected day (for watchlist counts), { date, events }
@@ -1094,7 +1101,7 @@
     if (!data._keep) lastData = data;
     var events = data._keep ? (data.events || []) : viewEvents(data);
     if (!Array.isArray(events)) events = [events];
-    // v7.2: while the feed is paused, keep the visible rows (and inspector rows) frozen.
+    // v7.2.1: while the feed is paused, keep the visible rows (and inspector rows) frozen.
     var fkey = state.category + '|' + state.q + '|' + state.date + '|' + tr.range + '|' + tr.since + '|' + tr.until + '|' + tr.multi.join(',');
     var skipFeed = feedPaused && !feedForceRender && fkey === feedFrozenFilter && currentEvents.length > 0;
     if (skipFeed) {
@@ -1260,7 +1267,7 @@
     });
   }
 
-  // v7.2: query string for the active time range + multi-select types (empty when live + no multi).
+  // v7.2.1: query string for the active time range + multi-select types (empty when live + no multi).
   function rangeParams() {
     var p = '';
     if (tr.range && tr.range !== 'live') {
@@ -1297,7 +1304,7 @@
     var rp = rangeParams();
     params += rp;
     if (!rp && !state.followToday && state.date) params += '&date=' + encodeURIComponent(state.date);
-    // v7.2: when the range is in the past, do not keep re-reading it every 1.5 s (live append paused).
+    // v7.2.1: when the range is in the past, do not keep re-reading it every 1.5 s (live append paused).
     var hist = rangeIsHistorical();
     var skipEvents = hist && !tr.force && lastData && (Date.now() - tr.lastHistAt) < 30000;
     tr.force = false;
@@ -1362,7 +1369,7 @@
     var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
     if (state.debug && wasPaused) { state.paused = false; loadDebug(); state.paused = true; }
   });
-  // v7.2: clicking a row opens the Event Inspector (see below).
+  // v7.2.1: clicking a row opens the Event Inspector (see below).
 
   $('pauseBtn').addEventListener('click', function () {
     state.paused = !state.paused;
@@ -1373,7 +1380,7 @@
   });
 
 
-  // ---------- v7.2: quick-filter pills + live feed search ----------
+  // ---------- v7.2.1: quick-filter pills + live feed search ----------
   function syncQuickFilters() {
     Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-quick') === state.category);
@@ -1710,7 +1717,7 @@
   });
 
 
-  // ---------- v7.2: Plain-English Event Inspector ----------
+  // ---------- v7.2.1: Plain-English Event Inspector ----------
   var inspectorKey = '';        // event key of the row shown in the drawer
   var inspectorEvent = null;    // the event object shown in the drawer
   var inspectorReturnFocus = null;
@@ -2005,7 +2012,7 @@
     } else { fallback(); }
   });
 
-  // ---------- v7.2: Export Filtered (active quick filter + search) ----------
+  // ---------- v7.2.1: Export Filtered (active quick filter + search) ----------
   function filteredLabel() {
     var names = { ALL: 'All', PROC: 'Process', NET: 'Network', FILE: 'File', ALERTS: 'Alerts' };
     var c = state.category || 'ALL';
@@ -2061,7 +2068,7 @@
   $('exportFilteredCsv').addEventListener('click', function () { exportFiltered('csv'); });
   $('exportFilteredJsonl').addEventListener('click', function () { exportFiltered('jsonl'); });
 
-  // ---------- v7.2: Storage & SSD Mode header badge ----------
+  // ---------- v7.2.1: Storage & SSD Mode header badge ----------
   function renderSsdBadge(s) {
     var el = $('ssdBadge');
     if (!el || !s) return;
@@ -2085,7 +2092,7 @@
       (ssd.status_interval_sec ? '; status.json is updated about every ' + ssd.status_interval_sec + ' seconds' : '') + '.';
   }
 
-  // ---------- v7.2: Last 5 Minutes live activity summary ----------
+  // ---------- v7.2.1: Last 5 Minutes live activity summary ----------
   function renderRecent5(s) {
     var r = s && s.recent_5min;
     if (!r) return;
@@ -2098,7 +2105,7 @@
     if (t) t.textContent = r.sentence || '';
   }
 
-  // ---------- v7.2: Storage & SSD Mode clickable popover ----------
+  // ---------- v7.2.1: Storage & SSD Mode clickable popover ----------
   var lastStatusForPop = null;
   function ctTime(ts) {
     if (!ts) return 'none yet';
@@ -2150,7 +2157,7 @@
   }
 
 
-  // ---------- v7.2: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
+  // ---------- v7.2.1: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
   var liveRules = [];
   var lrLoadedAt = 0;
   var lrTypeNames = { process: 'App / Process starts', folder: 'Watched folder changes', host: 'Outbound host connects' };
@@ -2277,7 +2284,7 @@
   lrHelp();
   loadLiveRules(true);
 
-  // ---------- v7.2: Pause Feed / Resume + Jump to Latest ----------
+  // ---------- v7.2.1: Pause Feed / Resume + Jump to Latest ----------
   var feedPaused = false;
   var feedForceRender = false;
   var feedShownKeys = {};
@@ -2331,7 +2338,7 @@
     }
   }, { passive: true });
 
-  // ---- v7.2: Top Resource Hogs + Last 10 Minutes Live Timeline ----
+  // ---- v7.2.1: Top Resource Hogs + Last 10 Minutes Live Timeline ----
   var lastTopHogsAt = 0;
   var lastTimelineAt = 0;
   function filterByProcessName(procName) {
@@ -2440,7 +2447,7 @@
   });
 
 
-  // ---------- v7.2: Record Session debug bundle ----------
+  // ---------- v7.2.1: Record Session debug bundle ----------
   var recStart = null;       // ISO start time while recording
   var recLast = null;        // { start, end } of the last finished session
   var recTimer = null;
@@ -2566,7 +2573,7 @@
   }
 
 
-  // ---------- v7.2: Watched Folders & File Watcher ----------
+  // ---------- v7.2.1: Watched Folders & File Watcher ----------
   var wfPaused = false;
   function wfRender(d) {
     if (!d) return;
@@ -2623,7 +2630,7 @@
     setInterval(wfLoad, 10000);
   }
 
-  // ---------- v7.2: Daily Log Digest (Last 24 Hours) ----------
+  // ---------- v7.2.1: Daily Log Digest (Last 24 Hours) ----------
   function ddTop(list) {
     if (!list || !list.length) return '<li class="meta">none</li>';
     return list.map(function (x) { return '<li>' + esc(x.name) + ' <span class="meta">(' + esc(String(x.count)) + ')</span></li>'; }).join('');
@@ -2648,7 +2655,7 @@
     if ($('ddEpisodes')) {
       if (epd) {
         var tops = (epd.top || []).map(function (t) { return '<li>' + esc(t.summary) + '</li>'; }).join('');
-        $('ddEpisodes').innerHTML = '<h3>Alert episodes</h3><div>' + esc(String(epd.count || 0)) + ' episode(s): ' + esc(String(epd.threshold_episodes || 0)) + ' threshold, ' + esc(String(epd.spike_episodes || 0)) + ' spike, ' + esc(String(epd.legacy_episodes || 0)) + ' legacy, ' + esc(String(epd.ongoing || 0)) + ' ongoing.' + (epd.longest ? ' Longest: ' + esc(epd.longest.duration_text) + ' - ' + esc(epd.longest.summary) : '') + '</div><ul class="ddlist">' + tops + '</ul>';
+        $('ddEpisodes').innerHTML = '<h3>Alert episodes</h3><div>' + esc(String(epd.count || 0)) + (Number(epd.count) === 1 ? ' episode: ' : ' episodes: ') + esc(String(epd.threshold_episodes || 0)) + ' threshold, ' + esc(String(epd.spike_episodes || 0)) + ' spike, ' + esc(String(epd.legacy_episodes || 0)) + ' legacy, ' + esc(String(epd.ongoing || 0)) + ' ongoing.' + (epd.longest ? ' Longest: ' + esc(epd.longest.duration_text) + ' - ' + esc(epd.longest.summary) : '') + '</div><ul class="ddlist">' + tops + '</ul>';
       } else { $('ddEpisodes').innerHTML = ''; }
     }
     $('ddStorage').textContent = st.max_mb !== undefined ? ('Storage: logs use ' + st.used_mb + ' MB of the ' + st.max_mb + ' MB cap (' + st.pct_used + '%, ' + st.file_count + ' files). Automatic safe rotation: ' + (st.rotation_status || st.status || '') + '.') : '';
@@ -2669,7 +2676,7 @@
   }
 
 
-  // ---------- v7.2: Time Range picker + multi-select event types ----------
+  // ---------- v7.2.1: Time Range picker + multi-select event types ----------
   function updateRangeState(hist, data) {
     var el = $('trState');
     if (!el) return;
@@ -2749,7 +2756,7 @@
     tr.force = true;
   });
 
-  // ---------- v7.2: Saved Views (state\\saved-views.json via /api/saved-views) ----------
+  // ---------- v7.2.1: Saved Views (state\\saved-views.json via /api/saved-views) ----------
   var savedViews = [];
   function svMsg(t, bad) {
     var el = $('svMsg');
@@ -2885,7 +2892,7 @@
   svLoad();
 
 
-  // ---------- v7.2: Log storage line + Threshold Alerts settings ----------
+  // ---------- v7.2.1: Log storage line + Threshold Alerts settings ----------
   function renderLogStorageLine(s) {
     var el = $('logStorageLine');
     if (!el || !s) return;
@@ -2995,12 +3002,7 @@
   thLoad();
   setInterval(thLoad, 10000);
 
-  applyDebugUi();
-  load();
-  setInterval(load, 1500);
-})();
-
-  // ---------- v7.2: Alert Episodes Timeline ----------
+  // ---------- v7.2.1: Alert Episodes Timeline ----------
   var epLast = null;
   var epOpen = {};
   function epRangeQuery() {
@@ -3010,30 +3012,104 @@
     return '?' + rp.substring(1);
   }
   function epTime(ts) { return ts ? fmtLocalCst(ts) : ''; }
+  function epShortTime(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts);
+    try {
+      return d.toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ' CT';
+    } catch (e) { return fmtLocalCst(ts); }
+  }
+  function epSameDay(a, b) {
+    if (!a || !b) return false;
+    return String(a).substring(0, 10) === String(b).substring(0, 10);
+  }
+  function epClock(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts);
+    try {
+      return d.toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ' CT';
+    } catch (e) { return fmtLocalCst(ts); }
+  }
+  var epHtml = null;
   function epRender(d) {
     epLast = d;
     var list = (d && d.episodes) || [];
-    $('epSummary').textContent = '(' + list.length + ' episode' + (list.length === 1 ? '' : 's') + (d && d.ongoing ? ', ' + d.ongoing + ' ongoing' : '') + ', ' + (d && d.range ? d.range : 'today') + ')';
-    if (!list.length) { $('epList').innerHTML = '<div class="meta">No alert episodes in this time range.</div>'; return; }
-    $('epList').innerHTML = list.map(function (e, i) {
-      var badge = e.ongoing ? '<span class="epbadge on">ONGOING</span>' : '<span class="epbadge">closed</span>';
+    var names = { today: 'today', yesterday: 'yesterday', '15m': 'last 15 min', '1h': 'last hour', custom: 'custom range', date: 'selected day' };
+    var label = d && d.range ? (names[d.range] || d.range) : 'today';
+    $('epSummary').textContent = '(' + list.length + ' episode' + (list.length === 1 ? '' : 's') + (d && d.ongoing ? ', ' + d.ongoing + ' ongoing' : '') + ', ' + label + ')';
+    var box = $('epList');
+    if (!list.length) {
+      epHtml = null;
+      box.innerHTML = '<div class="meta">No alert episodes in this time range.</div>';
+      return;
+    }
+    var html = list.map(function (e, i) {
+      var badge = e.ongoing ? '<span class="epbadge state on">ONGOING</span>' : '<span class="epbadge state">closed</span>';
       var kind = '<span class="epbadge">' + esc(e.kind === 'legacy' ? 'SYS (legacy)' : String(e.kind).toUpperCase()) + '</span>';
-      var peak = (e.peak === null || e.peak === undefined) ? '' : ' | ' + (e.peak_is_low ? 'lowest ' : 'peak ') + esc(String(e.peak)) + esc(e.peak_unit || '') + (e.peak_at ? ' at ' + esc(epTime(e.peak_at)) : '');
-      var progs = (e.programs && e.programs.length) ? ' | programs: ' + esc(e.programs.join(', ')) : '';
+      var n = (e.event_timestamps || []).length;
+      var parts = [];
+      if (e.ongoing) parts.push(epShortTime(e.start) + ' - ongoing');
+      else if (e.end && e.end !== e.start) parts.push(epShortTime(e.start) + ' - ' + (epSameDay(e.start, e.end) ? epClock(e.end) : epShortTime(e.end)));
+      else parts.push(epShortTime(e.start));
+      if (Number(e.duration_sec) > 0) parts.push('lasted ' + e.duration_text);
+      if (e.peak !== null && e.peak !== undefined) {
+        var unit = e.peak_unit || '';
+        var value = String(e.peak) + (unit === '%' ? '%' : (unit === 'count' ? '' : (unit ? ' ' + unit : '')));
+        parts.push((e.peak_is_low ? 'lowest ' : 'peak ') + value + (e.peak_at && (e.peak_at !== e.start) ? ' at ' + (epSameDay(e.start, e.peak_at) ? epClock(e.peak_at) : epShortTime(e.peak_at)) : ''));
+      }
+      if (e.programs && e.programs.length) parts.push((e.programs.length === 1 ? 'program: ' : 'programs: ') + e.programs.join(', '));
+      parts.push(n + (n === 1 ? ' event' : ' events'));
       var det = '';
       if (epOpen[e.id]) {
         det = '<ul class="epdetail">' + (e.events || []).map(function (ev, j) {
-          return '<li data-ep="' + i + '" data-ev="' + j + '">' + esc(epTime(ev.timestamp)) + ' [' + esc(ev.category) + '] ' + esc(ev.action) + ' - ' + esc(ev.plain_english || ev.detail || '') + '</li>';
+          return '<li data-ep="' + i + '" data-ev="' + j + '" tabindex="0" title="Open this event in the Event Inspector"><b>' + esc(epTime(ev.timestamp)) + ' [' + esc(ev.category) + '] ' + esc(ev.action) + '</b> - ' + esc(ev.plain_english || ev.detail || '') + '</li>';
         }).join('') + '</ul>';
       }
-      return '<div class="epcard ' + esc(e.kind) + (e.ongoing ? ' ongoing' : '') + '" data-ep="' + i + '" tabindex="0" role="button" title="Click to show the raw events of this episode">' +
-        badge + kind + '<b>' + esc(e.label || e.metric) + '</b> ' + esc(e.summary) +
-        '<div class="epmeta">' + esc(epTime(e.start)) + ' - ' + (e.ongoing ? 'ongoing' : esc(epTime(e.end))) + ' | ' + esc(e.duration_text) + peak + progs + ' | ' + esc(String((e.event_timestamps || []).length)) + ' event(s)</div>' + det + '</div>';
+      return '<div class="epcard ' + esc(e.kind) + (e.ongoing ? ' ongoing' : '') + '" data-ep="' + i + '" data-id="' + esc(e.id) + '" tabindex="0" role="button" aria-expanded="' + (epOpen[e.id] ? 'true' : 'false') + '" title="Click to show the raw events of this episode">' +
+        '<div class="ephead">' + badge + kind + '<span class="epsummary">' + esc(e.summary || e.label || e.metric) + '</span></div>' +
+        '<div class="epmeta">' + esc(parts.join(' | ')) + '</div>' + det + '</div>';
     }).join('');
+    // Keep the existing DOM when nothing changed, so the pulse and keyboard focus are not reset.
+    if (html === epHtml) return;
+    var active = document.activeElement;
+    var activeId = active && active.getAttribute ? active.getAttribute('data-id') : null;
+    var scroll = box.scrollTop;
+    box.innerHTML = html;
+    epHtml = html;
+    box.scrollTop = scroll;
+    if (activeId) {
+      var cards = box.querySelectorAll('.epcard');
+      for (var k = 0; k < cards.length; k++) {
+        if (cards[k].getAttribute('data-id') === activeId) { cards[k].focus({ preventScroll: true }); break; }
+      }
+    }
   }
-  function epLoad() {
-    fetch('/api/episodes' + epRangeQuery(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(epRender).catch(function () {
-      $('epSummary').textContent = '(could not load)';
+  var epLastQuery = '';
+  var epLastAt = 0;
+  var epBusy = false;
+  var epSeq = 0;
+  function epLoad(force) {
+    var q = epRangeQuery();
+    var now = Date.now();
+    var changed = q !== epLastQuery;
+    if (!changed && !force) {
+      if (epBusy || now - epLastAt < 5000) return;
+    }
+    epLastQuery = q;
+    epLastAt = now;
+    epBusy = true;
+    var seq = ++epSeq;
+    fetch('/api/episodes' + q, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('Episodes request failed: ' + r.status);
+      return r.json();
+    }).then(function (d) {
+      if (seq === epSeq) epRender(d);
+    }).catch(function () {
+      if (seq === epSeq) $('epSummary').textContent = '(could not load episodes)';
+    }).then(function () {
+      if (seq === epSeq) epBusy = false;
     });
   }
   $('epList').addEventListener('click', function (ev) {
@@ -3052,8 +3128,22 @@
     epOpen[ep.id] = !epOpen[ep.id];
     epRender(epLast);
   });
+  $('epList').addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    var t = ev.target;
+    if (t && (t.matches('.epcard') || t.matches('.epdetail li'))) {
+      ev.preventDefault();
+      t.click();
+    }
+  });
   setInterval(function () { if (!document.hidden && !rangeIsHistorical()) epLoad(); }, 5000);
   setTimeout(epLoad, 300);
+
+
+  applyDebugUi();
+  load();
+  setInterval(load, 1500);
+})();
 
 </script>
 </body>
