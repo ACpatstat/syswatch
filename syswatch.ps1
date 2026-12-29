@@ -199,7 +199,7 @@ $script:StopFlagFile = $null
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v7.1'
+$script:Version = 'v7.2'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
@@ -546,7 +546,7 @@ function Update-DiskGuardLive {
 }
 
 # =====================================================================
-#  v7.1: LIVE SPIKE ALERTS
+#  v7.2: LIVE SPIKE ALERTS
 # =====================================================================
 #  Lightweight in-memory sliding windows that flag unusual bursts:
 #    net_burst      one process opened many network connections (>= 60 in 60 s)
@@ -742,7 +742,7 @@ function Test-Spike {
 }
 
 # =====================================================================
-#  v7.1: LIVE RESOURCE THRESHOLD ALERTS  (state\thresholds.json)
+#  v7.2: LIVE RESOURCE THRESHOLD ALERTS  (state\thresholds.json)
 # =====================================================================
 #  About every 5 seconds SysWatch samples (all in memory):
 #    CPU %        GetSystemTimes delta (cheap, no WMI)
@@ -1015,7 +1015,7 @@ function Update-ThrEpisode {
     }
 }
 
-# v7.1: temporary test override (state\threshold-test.json), written by the dashboard API.
+# v7.2: temporary test override (state\threshold-test.json), written by the dashboard API.
 # It is never stored in thresholds.json, expires on its own (TTL 60 s max), and is deleted
 # by the logger once it expires. Used only to test alerts below the normal floors.
 $script:ThrTestFile = $null
@@ -1181,7 +1181,7 @@ function Write-Event {
         try { Test-WatchRules $Tag $Action $Detail $Time } catch { Add-RecentError 'WATCH' $_.Exception.Message }
     }
 
-    # v7.1: Live Spike Alerts - sliding windows in memory; a burst adds one [EVT] SPIKE alert.
+    # v7.2: Live Spike Alerts - sliding windows in memory; a burst adds one [EVT] SPIKE alert.
     if (-not $script:InSpike -and $Tag -ne 'EVT' -and $Tag -ne 'REG') {
         try { Test-Spike $Tag $Action $Detail $Time $Extra } catch { Add-RecentError 'SPIKE' $_.Exception.Message }
     }
@@ -2870,7 +2870,7 @@ function Write-StatusFile {
             alert_count       = $script:Alerts.Count
             disk_guard        = (Get-DiskGuardInfo)
             metrics           = $script:Metrics
-            thresholds        = $script:ThrLatest   # v7.1: latest 5 s resource readings for threshold alerts
+            thresholds        = $script:ThrLatest   # v7.2: latest 5 s resource readings for threshold alerts
             ssd_optimization  = [ordered]@{
                 csv_live_write      = $false
                 live_log_format     = 'jsonl'
@@ -4021,7 +4021,7 @@ function Update-ResourceMetrics {
     }
     $m.sampled_at = (Format-IsoTime)
     $script:LastMetricSample = Get-Date
-    # v7.1: the v6.1 [SYS] CPU / memory / disk / GPU-usage warnings are merged into the
+    # v7.2: the v6.1 [SYS] CPU / memory / disk / GPU-usage warnings are merged into the
     # [EVT] THRESHOLD alerts, so only the GPU temperature warning is still written as [SYS].
     Test-GpuTemperatureRule
 }
@@ -4038,7 +4038,7 @@ function Write-ThresholdAlert {
     }
 }
 
-# v7.1: GPU temperature is not covered by the THRESHOLD alerts, so it stays a [SYS] GPU-CRIT warning.
+# v7.2: GPU temperature is not covered by the THRESHOLD alerts, so it stays a [SYS] GPU-CRIT warning.
 function Test-GpuTemperatureRule {
     $m = $script:Metrics
     if ($null -ne $m.gpu_temp_c -and [double]$m.gpu_temp_c -ge 88) {
@@ -4046,7 +4046,7 @@ function Test-GpuTemperatureRule {
     }
 }
 
-# v6.1 rules, kept only for reference. No longer called since v7.1 (merged into THRESHOLD).
+# v6.1 rules, kept only for reference. No longer called since v7.2 (merged into THRESHOLD).
 function Test-ThresholdRules {
     $m = $script:Metrics
     if ($null -ne $m.cpu_pct) {
@@ -4151,8 +4151,8 @@ try {
     # v3: set up the alert hook folder + status.json (running: true).
     Initialize-AlertHook
     Initialize-WatchRules   # v6.5: Live Watch Rules (state\watch-rules.json)
-    Update-SpikeConfig -Force   # v7.1: Live Spike Alerts (optional state\spike-config.json)
-    Update-ThresholdConfig -Force   # v7.1: Live Resource Threshold Alerts (state\thresholds.json)
+    Update-SpikeConfig -Force   # v7.2: Live Spike Alerts (optional state\spike-config.json)
+    Update-ThresholdConfig -Force   # v7.2: Live Resource Threshold Alerts (state\thresholds.json)
     try { Initialize-PowerWatch } catch { Add-RecentError 'PWR' ('Power watch setup failed: ' + $_.Exception.Message) }   # v6.8
     # v6: now that the state folder exists, save the Disk-Space Guard settings.
     Save-DiskGuardSettings
@@ -4351,9 +4351,9 @@ try {
 
         # v6.5: reload Live Watch Rules only when watch-rules.json changed (checked every ~2 s).
         Update-WatchRules
-        # v7.1: reload spike thresholds only when spike-config.json changed (checked every ~10 s).
+        # v7.2: reload spike thresholds only when spike-config.json changed (checked every ~10 s).
         Update-SpikeConfig
-        # v7.1: sample CPU / memory / disks / GPU about every 5 s and raise THRESHOLD / NORMAL alerts.
+        # v7.2: sample CPU / memory / disks / GPU about every 5 s and raise THRESHOLD / NORMAL alerts.
         Update-ThresholdAlerts
         # v6.8: rebuild the file watchers only when watched-folders.json changed (checked every ~2 s).
         Update-FileWatchers

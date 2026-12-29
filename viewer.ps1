@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v7.1 live web dashboard server (localhost only).
+    SysWatch v7.2 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -61,7 +61,7 @@ param(
     [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v7.1'
+$script:Version = 'v7.2'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -628,7 +628,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"ALERTS\":").Append(cAlerts);
         sb.Append("},");
         sb.Append("\"critical_count\":").Append(cCrit).Append(',');
-        sb.Append("\"engine\":\"csharp-v7.1\",");
+        sb.Append("\"engine\":\"csharp-v7.2\",");
         sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
         sb.Append("\"events\":[");
         for (int k = 0; k < take; k++) {
@@ -739,7 +739,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"alerts\":").Append(tAlerts).Append(",\"dev\":").Append(tDev).Append(",\"svc\":").Append(tSvc).Append(",\"pwr\":").Append(tPwr).Append(",\"other\":").Append(tOther).Append(",\"total\":").Append(tAll).Append("},");
         sb.Append("\"peak_minute\":\"").Append(peakLabel).Append("\",\"peak_count\":").Append(peakCount).Append(',');
         sb.Append("\"summary\":\"").Append(JsonEsc(summary)).Append("\",");
-        sb.Append("\"engine\":\"csharp-v7.1\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
+        sb.Append("\"engine\":\"csharp-v7.2\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
         r.Body = new UTF8Encoding(false).GetBytes(sb.ToString());
         return r;
     }
@@ -1223,7 +1223,7 @@ public class SysWatchEngine66 {
 
         string gen = now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
         StringBuilder j = new StringBuilder(8192);
-        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v7.1\",");
+        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v7.2\",");
         j.Append("\"generated_at\":\"").Append(gen).Append("\",");
         j.Append("\"window_start\":\"").Append(from.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)).Append("\",");
         j.Append("\"window_end\":\"").Append(gen).Append("\",");
@@ -1294,7 +1294,7 @@ public class SysWatchEngine66 {
         return r;
     }
 
-    // ---------------- v7.1: time range + multi-select categories ----------------
+    // ---------------- v7.2: time range + multi-select categories ----------------
     public string RangeError = "";
 
     static string ReadAllShared(string file) {
@@ -1343,7 +1343,7 @@ public class SysWatchEngine66 {
         public long MatchedTotal = 0;
     }
 
-    // v7.1: byte-level helpers so a 150 MB daily log (360k lines) is scanned without
+    // v7.2: byte-level helpers so a 150 MB daily log (360k lines) is scanned without
     // creating a string per line. Only the rows that are returned are decoded.
     static readonly byte[] KTimestamp = Encoding.ASCII.GetBytes("\"timestamp\":\"");
     static readonly byte[] KCategory = Encoding.ASCII.GetBytes("\"category\":\"");
@@ -1550,7 +1550,7 @@ public class SysWatchEngine66 {
         return q;
     }
 
-    // v7.1: /api/events with time range and/or multi-select categories.
+    // v7.2: /api/events with time range and/or multi-select categories.
     public static SysWatchEngine66 QueryEventsRange(string[] files, string category, string query, string severity, bool alertsOnly,
             int limit, int offset, string date, string today, string[] dates, string generatedAt,
             string rangeName, string sinceIso, string untilIso, bool historical) {
@@ -1637,7 +1637,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"ALERTS\":").Append(s.cAlerts);
         sb.Append("},");
         sb.Append("\"critical_count\":").Append(s.cCrit).Append(',');
-        sb.Append("\"engine\":\"csharp-v7.1\",");
+        sb.Append("\"engine\":\"csharp-v7.2\",");
         sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
         sb.Append("\"events\":[");
         for (int k = 0; k < take; k++) {
@@ -1649,7 +1649,7 @@ public class SysWatchEngine66 {
         return r;
     }
 
-    // v7.1: /api/export with time range and/or multi-select categories. Newest first.
+    // v7.2: /api/export with time range and/or multi-select categories. Newest first.
     public static SysWatchEngine66 BuildRange(string[] files, string format, string category, string query, bool alertsOnly, int limit,
             string date, string version, string generatedAt, string rangeName, string sinceIso, string untilIso) {
         SysWatchEngine66 r = new SysWatchEngine66();
@@ -1739,7 +1739,7 @@ function Send-ChunkedBytes {
 
 
 # =====================================================================
-#  v7.1: TIME RANGE + MULTI-SELECT CATEGORIES
+#  v7.2: TIME RANGE + MULTI-SELECT CATEGORIES
 # =====================================================================
 #  /api/events and /api/export accept:
 #    range=15m | 1h | today | yesterday | custom   (custom uses since / until)
@@ -1771,7 +1771,7 @@ function Format-RangeIso {
     return ([datetimeoffset]$Dto).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
 }
 
-# Returns $null when the request does not use v7.1 range / multi-category features.
+# Returns $null when the request does not use v7.2 range / multi-category features.
 # Otherwise: active, range, since, until (DateTimeOffset or $null), since_iso, until_iso,
 #            historical, files, date, multi, error
 function Resolve-EventRange {
@@ -1900,7 +1900,7 @@ function Send-EventsFast {
         $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
         $dates = [string[]]@(Get-LogDates)
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
-        # v7.1: time range and/or multi-select categories.
+        # v7.2: time range and/or multi-select categories.
         $rg = $null
         try { $rg = Resolve-EventRange $Query } catch { $rg = $null }
         if ($null -ne $rg) {
@@ -1911,7 +1911,7 @@ function Send-EventsFast {
             try {
                 $r = [SysWatchEngine66]::QueryEventsRange([string[]]$rg.files, $category, $q, $sev, $alertsOnly, $limit, $offset, [string]$rg.date, $today, $dates, $gen, [string]$rg.range, [string]$rg.since_iso, [string]$rg.until_iso, [bool]$rg.historical)
                 $sw.Stop()
-                try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.1' } catch { }
+                try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.2' } catch { }
                 try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
                 Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
                 return
@@ -1923,7 +1923,7 @@ function Send-EventsFast {
         try {
             $r = [SysWatchEngine66]::QueryEvents($file, $category, $q, $sev, $alertsOnly, $limit, $offset, $date, $today, $dates, $gen)
             $sw.Stop()
-            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.1' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.2' } catch { }
             try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
             Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
             return
@@ -2147,7 +2147,7 @@ function Send-Export {
         $alertsOnly = ($alertsOnlyText -eq '1' -or $alertsOnlyText -eq 'true' -or $alertsOnlyText -eq 'yes')
         $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
-        # v7.1: time range and/or multi-select categories.
+        # v7.2: time range and/or multi-select categories.
         $rg = $null
         try { $rg = Resolve-EventRange $Query } catch { $rg = $null }
         if ($null -ne $rg -and $rg.error) {
@@ -2176,7 +2176,7 @@ function Send-Export {
             try { $Context.Response.Headers['X-SysWatch-Export-Rows'] = [string]$r.Rows } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Matched'] = [string]$r.Matched } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v7.1' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v7.2' } catch { }
             Send-ChunkedBytes $Context 200 $type ([byte[]]$r.Body)
             return
         }
@@ -2342,8 +2342,8 @@ function Get-StatusResponse {
             $resp['disk_guard']['rotation_status'] = $span.rotation_status
         }
     } catch { }
-    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v7.1' } else { 'powershell' })
-    # v7.1: plain-English log storage line for the dashboard.
+    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v7.2' } else { 'powershell' })
+    # v7.2: plain-English log storage line for the dashboard.
     try {
         $g = $resp['disk_guard']
         if ($g) {
@@ -2771,6 +2771,514 @@ function Invoke-LogRetention {
         message = $msg
         disk_guard = $after
     }
+}
+
+# v7.2: Alert Episodes Timeline engine (compiled once).
+$script:EpisodesReady = $false
+try {
+    if (-not ('SysWatchEpisodes72' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Text;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Diagnostics;
+
+// v7.2: Alert Episodes Timeline. Groups THRESHOLD/NORMAL alerts, SPIKE alerts and
+// legacy [SYS] resource warnings into episodes. Read-only scan of the JSONL logs.
+public static class SysWatchEpisodes72 {
+    class Ev {
+        public DateTimeOffset T;
+        public string Ts, Cat, Act, Detail, Line;
+        public int Kind; // 0 threshold, 1 normal, 2 spike, 3 legacy sys
+        public string Key, Metric;
+    }
+    class Ep {
+        public string Kind, Metric, Key;
+        public DateTimeOffset Start, End, PeakAt, Last;
+        public bool HasEnd, Ongoing;
+        public double Peak = double.NaN;
+        public string PeakUnit = "";
+        public bool PeakLow; // disk: lower free space is worse
+        public List<string> Programs = new List<string>();
+        public List<Ev> Events = new List<Ev>();
+        public int Alerts, Bursts;
+        public string Label;
+    }
+
+    static readonly byte[] PAct = Encoding.ASCII.GetBytes("\"action\":\"");
+    static readonly byte[] PSys = Encoding.ASCII.GetBytes("\"category\":\"SYS\"");
+    static readonly byte[] AThr = Encoding.ASCII.GetBytes("THRESHOLD\"");
+    static readonly byte[] ANor = Encoding.ASCII.GetBytes("NORMAL\"");
+    static readonly byte[] ASpk = Encoding.ASCII.GetBytes("SPIKE\"");
+
+    public static string Build(string[] files, string sinceIso, string untilIso, string nowIso, string range, string version, int spikeDedupeSec) {
+        Stopwatch sw = Stopwatch.StartNew();
+        DateTimeOffset now = ParseIso(nowIso, DateTimeOffset.Now);
+        DateTimeOffset since = string.IsNullOrEmpty(sinceIso) ? DateTimeOffset.MinValue : ParseIso(sinceIso, DateTimeOffset.MinValue);
+        DateTimeOffset until = string.IsNullOrEmpty(untilIso) ? DateTimeOffset.MaxValue : ParseIso(untilIso, DateTimeOffset.MaxValue);
+        List<Ev> evs = new List<Ev>();
+        long bytes = 0;
+        if (files != null) {
+            foreach (string f in files) {
+                if (string.IsNullOrEmpty(f) || !File.Exists(f)) continue;
+                byte[] b = ReadAll(f);
+                bytes += b.Length;
+                Scan(b, evs);
+            }
+        }
+        evs.Sort(delegate(Ev x, Ev y) { return x.T.CompareTo(y.T); });
+
+        List<Ep> all = new List<Ep>();
+        Dictionary<string, Ep> open = new Dictionary<string, Ep>();
+        Dictionary<string, Ep> lastSpike = new Dictionary<string, Ep>();
+        Dictionary<string, Ep> lastLegacy = new Dictionary<string, Ep>();
+        foreach (Ev e in evs) {
+            if (e.Kind == 0) {
+                Ep ep;
+                if (open.TryGetValue(e.Key, out ep)) {
+                    bool reminder = e.Detail.StartsWith("Still ", StringComparison.Ordinal);
+                    if (!reminder) {
+                        // A fresh alert while one is open: the earlier one ended without a NORMAL (e.g. logger restart).
+                        ep.End = ep.Last; ep.HasEnd = true; ep.Ongoing = false;
+                        ep = null;
+                    }
+                }
+                if (ep == null) {
+                    ep = new Ep();
+                    ep.Kind = "threshold"; ep.Key = e.Key; ep.Metric = e.Metric;
+                    ep.Start = e.T;
+                    double held = HeldSeconds(e.Detail);
+                    if (held > 0) ep.Start = e.T.AddSeconds(-held);
+                    ep.PeakLow = e.Metric.StartsWith("disk:", StringComparison.Ordinal);
+                    ep.Label = ThresholdLabel(e.Metric);
+                    open[e.Key] = ep;
+                    all.Add(ep);
+                }
+                ep.Last = e.T; ep.Alerts++;
+                ep.Events.Add(e);
+                AddThresholdValue(ep, e);
+                AddPrograms(ep, e.Detail);
+            } else if (e.Kind == 1) {
+                Ep ep;
+                if (open.TryGetValue(e.Key, out ep)) {
+                    ep.End = e.T; ep.HasEnd = true; ep.Ongoing = false;
+                    ep.Events.Add(e);
+                    open.Remove(e.Key);
+                }
+            } else if (e.Kind == 2) {
+                Ep ep;
+                if (lastSpike.TryGetValue(e.Key, out ep) && (e.T - ep.Last).TotalSeconds <= spikeDedupeSec + 120) {
+                    ep.Last = e.T; ep.End = e.T;
+                } else {
+                    ep = new Ep();
+                    ep.Kind = "spike"; ep.Key = e.Key; ep.Metric = e.Metric;
+                    ep.Start = e.T; ep.End = e.T; ep.Last = e.T; ep.HasEnd = true;
+                    ep.Label = e.Metric;
+                    lastSpike[e.Key] = ep;
+                    all.Add(ep);
+                }
+                ep.Alerts++;
+                ep.Bursts += 1 + GroupedBursts(e.Detail);
+                ep.Events.Add(e);
+                double v = SpikeCount(e.Detail);
+                if (!double.IsNaN(v) && (double.IsNaN(ep.Peak) || v > ep.Peak)) { ep.Peak = v; ep.PeakAt = e.T; ep.PeakUnit = "count"; }
+                AddSpikeProgram(ep, e.Detail);
+            } else if (e.Kind == 3) {
+                Ep ep;
+                if (lastLegacy.TryGetValue(e.Key, out ep) && (e.T - ep.Last).TotalSeconds <= 900) {
+                    ep.Last = e.T; ep.End = e.T;
+                } else {
+                    ep = new Ep();
+                    ep.Kind = "legacy"; ep.Key = e.Key; ep.Metric = e.Metric;
+                    ep.Start = e.T; ep.End = e.T; ep.Last = e.T; ep.HasEnd = true;
+                    ep.Label = "Legacy " + e.Act;
+                    ep.PeakLow = e.Act.StartsWith("DISK", StringComparison.Ordinal);
+                    lastLegacy[e.Key] = ep;
+                    all.Add(ep);
+                }
+                ep.Alerts++;
+                ep.Events.Add(e);
+                double v = FirstNumber(e.Detail);
+                if (!double.IsNaN(v) && (double.IsNaN(ep.Peak) || (ep.PeakLow ? v < ep.Peak : v > ep.Peak))) { ep.Peak = v; ep.PeakAt = e.T; ep.PeakUnit = e.Detail.IndexOf('%') >= 0 ? "%" : ""; }
+            }
+        }
+        foreach (KeyValuePair<string, Ep> kv in open) {
+            Ep ep = kv.Value;
+            // Still open if the last alert is recent (re-alert every 15 min); otherwise it ended without a NORMAL.
+            if ((now - ep.Last).TotalMinutes <= 20) { ep.Ongoing = true; ep.HasEnd = false; }
+            else { ep.End = ep.Last; ep.HasEnd = true; }
+        }
+
+        // Keep episodes that overlap the requested window.
+        List<Ep> sel = new List<Ep>();
+        foreach (Ep ep in all) {
+            DateTimeOffset end = ep.Ongoing ? now : ep.End;
+            if (end < since || ep.Start > until) continue;
+            sel.Add(ep);
+        }
+        sel.Sort(delegate(Ep x, Ep y) { return y.Start.CompareTo(x.Start); });
+
+        StringBuilder sb = new StringBuilder();
+        sb.Append("{\"ok\":true,\"version\":\"").Append(Esc(version)).Append("\",\"engine\":\"csharp-v7.2\",\"range\":\"").Append(Esc(range ?? "")).Append("\"");
+        sb.Append(",\"since\":\"").Append(Esc(sinceIso ?? "")).Append("\",\"until\":\"").Append(Esc(untilIso ?? "")).Append("\"");
+        int ongoing = 0, thr = 0, spk = 0, leg = 0;
+        Ep longest = null; double longestSec = -1;
+        foreach (Ep ep in sel) {
+            if (ep.Ongoing) ongoing++;
+            if (ep.Kind == "threshold") thr++; else if (ep.Kind == "spike") spk++; else leg++;
+            double d = Duration(ep, now);
+            if (ep.Kind == "threshold" && d > longestSec) { longestSec = d; longest = ep; }
+        }
+        if (longest == null) foreach (Ep ep in sel) { double d = Duration(ep, now); if (d > longestSec) { longestSec = d; longest = ep; } }
+        sb.Append(",\"count\":").Append(sel.Count).Append(",\"ongoing\":").Append(ongoing);
+        sb.Append(",\"threshold_episodes\":").Append(thr).Append(",\"spike_episodes\":").Append(spk).Append(",\"legacy_episodes\":").Append(leg);
+        sb.Append(",\"longest\":").Append(longest == null ? "null" : Obj(longest, now, false));
+        sb.Append(",\"episodes\":[");
+        for (int i = 0; i < sel.Count; i++) { if (i > 0) sb.Append(','); sb.Append(Obj(sel[i], now, true)); }
+        sb.Append("]");
+        sb.Append(",\"scanned_bytes\":").Append(bytes).Append(",\"alert_events\":").Append(evs.Count);
+        sb.Append(",\"scan_ms\":").Append(sw.ElapsedMilliseconds).Append(",\"generated_at\":\"").Append(now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)).Append("\"}");
+        return sb.ToString();
+    }
+
+    static double Duration(Ep ep, DateTimeOffset now) {
+        DateTimeOffset end = ep.Ongoing ? now : ep.End;
+        double d = (end - ep.Start).TotalSeconds;
+        return d < 0 ? 0 : d;
+    }
+
+    static string Obj(Ep ep, DateTimeOffset now, bool withEvents) {
+        StringBuilder sb = new StringBuilder();
+        double dur = Duration(ep, now);
+        sb.Append("{\"id\":\"").Append(Esc(ep.Kind + "-" + ep.Key + "-" + ep.Start.ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture))).Append("\"");
+        sb.Append(",\"kind\":\"").Append(ep.Kind).Append("\",\"metric\":\"").Append(Esc(ep.Metric)).Append("\",\"key\":\"").Append(Esc(ep.Key)).Append("\"");
+        sb.Append(",\"label\":\"").Append(Esc(ep.Label ?? ep.Metric)).Append("\"");
+        sb.Append(",\"start\":\"").Append(Iso(ep.Start)).Append("\"");
+        sb.Append(",\"end\":").Append(ep.Ongoing ? "null" : "\"" + Iso(ep.End) + "\"");
+        sb.Append(",\"ongoing\":").Append(ep.Ongoing ? "true" : "false");
+        sb.Append(",\"duration_sec\":").Append(((long)Math.Round(dur)).ToString(CultureInfo.InvariantCulture));
+        sb.Append(",\"duration_text\":\"").Append(Esc(DurText(dur))).Append("\"");
+        if (double.IsNaN(ep.Peak)) sb.Append(",\"peak\":null,\"peak_at\":null,\"peak_unit\":\"\"");
+        else sb.Append(",\"peak\":").Append(ep.Peak.ToString("0.##", CultureInfo.InvariantCulture)).Append(",\"peak_at\":\"").Append(Iso(ep.PeakAt)).Append("\",\"peak_unit\":\"").Append(Esc(ep.PeakUnit)).Append("\"");
+        sb.Append(",\"peak_is_low\":").Append(ep.PeakLow ? "true" : "false");
+        sb.Append(",\"alerts\":").Append(ep.Alerts).Append(",\"bursts\":").Append(ep.Bursts);
+        sb.Append(",\"programs\":[");
+        for (int i = 0; i < ep.Programs.Count && i < 3; i++) { if (i > 0) sb.Append(','); sb.Append('"').Append(Esc(ep.Programs[i])).Append('"'); }
+        sb.Append("]");
+        sb.Append(",\"summary\":\"").Append(Esc(Summary(ep, now))).Append("\"");
+        sb.Append(",\"event_timestamps\":[");
+        for (int i = 0; i < ep.Events.Count; i++) { if (i > 0) sb.Append(','); sb.Append('"').Append(Esc(ep.Events[i].Ts)).Append('"'); }
+        sb.Append("]");
+        if (withEvents) {
+            sb.Append(",\"events\":[");
+            for (int i = 0; i < ep.Events.Count; i++) { if (i > 0) sb.Append(','); sb.Append(ep.Events[i].Line); }
+            sb.Append("]");
+        }
+        sb.Append("}");
+        return sb.ToString();
+    }
+
+    static string Summary(Ep ep, DateTimeOffset now) {
+        double dur = Duration(ep, now);
+        string when = PartOfDay(ep.Start);
+        string progs = "";
+        if (ep.Programs.Count > 0) progs = ", mostly from " + ep.Programs[0];
+        string peak = "";
+        if (!double.IsNaN(ep.Peak)) {
+            if (ep.PeakUnit == "%") peak = ", peaking at " + ep.Peak.ToString("0.#", CultureInfo.InvariantCulture) + "%";
+            else if (ep.PeakUnit == "GB") peak = ", lowest free space " + ep.Peak.ToString("0.#", CultureInfo.InvariantCulture) + " GB";
+        }
+        if (ep.Kind == "threshold") {
+            string name = ep.Label;
+            if (ep.Ongoing) return name + " has been " + (ep.PeakLow ? "low" : "high") + " for " + DurText(dur) + " and is still ongoing" + progs + peak + ".";
+            if (ep.PeakLow) return name + " stayed low for " + DurText(dur) + " " + when + peak + ".";
+            return name + " stayed high for " + DurText(dur) + " " + when + progs + peak + ".";
+        }
+        if (ep.Kind == "spike") {
+            string n = ep.Bursts > 1 ? ep.Bursts + " bursts" : "1 burst";
+            string pk = double.IsNaN(ep.Peak) ? "" : ", largest " + ep.Peak.ToString("0", CultureInfo.InvariantCulture);
+            string span = dur >= 60 ? " over " + DurText(dur) : "";
+            return "Spike: " + ep.Label + " - " + n + span + " " + when + pk + ".";
+        }
+        return "Legacy resource warning (" + ep.Metric + ") " + when + (ep.Alerts > 1 ? ", " + ep.Alerts + " times" : "") + peak + ".";
+    }
+
+    static string PartOfDay(DateTimeOffset t) {
+        int h = t.Hour;
+        bool today = t.Date == DateTime.Today;
+        bool yday = t.Date == DateTime.Today.AddDays(-1);
+        string day = today ? "today" : (yday ? "yesterday" : "on " + t.ToString("MMM d", CultureInfo.InvariantCulture));
+        string part = h < 5 ? "overnight" : (h < 12 ? "morning" : (h < 17 ? "afternoon" : (h < 21 ? "evening" : "night")));
+        if (today) return (part == "overnight" ? "overnight" : "this " + part);
+        if (yday) return (part == "overnight" ? "overnight yesterday" : "yesterday " + part);
+        return day + (part == "overnight" ? " overnight" : " in the " + part);
+    }
+
+    static string DurText(double sec) {
+        long s = (long)Math.Round(sec);
+        if (s < 60) return s + (s == 1 ? " second" : " seconds");
+        long m = s / 60;
+        if (m < 60) return m + (m == 1 ? " minute" : " minutes");
+        long h = m / 60; long mm = m % 60;
+        return h + (h == 1 ? " hour" : " hours") + (mm > 0 ? " " + mm + (mm == 1 ? " minute" : " minutes") : "");
+    }
+
+    static string ThresholdLabel(string metric) {
+        if (metric == "cpu") return "CPU";
+        if (metric == "mem") return "Memory";
+        if (metric == "gpu") return "GPU";
+        if (metric.StartsWith("disk:", StringComparison.Ordinal)) return "Disk " + metric.Substring(5) + " free space";
+        return metric;
+    }
+
+    static void AddThresholdValue(Ep ep, Ev e) {
+        string d = e.Detail;
+        int i = d.IndexOf("(now ", StringComparison.Ordinal);
+        if (i < 0) i = d.IndexOf(", now ", StringComparison.Ordinal);
+        if (i < 0) return;
+        int j = d.IndexOf("now ", i, StringComparison.Ordinal) + 4;
+        double v; string unit;
+        if (!ReadNumber(d, j, out v, out unit)) return;
+        if (double.IsNaN(ep.Peak) || (ep.PeakLow ? v < ep.Peak : v > ep.Peak)) { ep.Peak = v; ep.PeakAt = e.T; ep.PeakUnit = unit; }
+    }
+
+    static bool ReadNumber(string s, int i, out double v, out string unit) {
+        v = double.NaN; unit = "";
+        int st = i;
+        while (i < s.Length && (char.IsDigit(s[i]) || s[i] == '.')) i++;
+        if (i == st) return false;
+        if (!double.TryParse(s.Substring(st, i - st), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) return false;
+        if (i < s.Length && s[i] == '%') unit = "%";
+        else if (i + 2 < s.Length && s[i] == ' ' && s[i + 1] == 'G' && s[i + 2] == 'B') unit = "GB";
+        return true;
+    }
+
+    static double HeldSeconds(string d) {
+        int i = d.IndexOf("high for ", StringComparison.Ordinal);
+        int k = 9;
+        if (i < 0) { i = d.IndexOf("low for ", StringComparison.Ordinal); k = 8; }
+        if (i < 0) return 0;
+        return ParseDuration(d, i + k);
+    }
+
+    static double ParseDuration(string d, int i) {
+        double total = 0;
+        while (i < d.Length) {
+            while (i < d.Length && d[i] == ' ') i++;
+            int st = i;
+            while (i < d.Length && char.IsDigit(d[i])) i++;
+            if (i == st) break;
+            double n = double.Parse(d.Substring(st, i - st), CultureInfo.InvariantCulture);
+            while (i < d.Length && d[i] == ' ') i++;
+            if (i < d.Length && d[i] == 'h') { total += n * 3600; while (i < d.Length && d[i] != ' ') i++; }
+            else if (i < d.Length && d[i] == 'm') { total += n * 60; while (i < d.Length && d[i] != ' ') i++; }
+            else if (i < d.Length && d[i] == 's') { total += n; break; }
+            else break;
+        }
+        return total;
+    }
+
+    static void AddPrograms(Ep ep, string d) {
+        int i = d.IndexOf("Top program: ", StringComparison.Ordinal);
+        if (i < 0) return;
+        i += 13;
+        int end = d.IndexOf(". ", i, StringComparison.Ordinal);
+        if (end < 0) end = d.Length;
+        string seg = d.Substring(i, end - i).TrimEnd('.');
+        string[] parts = seg.Split(new string[] { "; second: ", "; third: " }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (string p in parts) {
+            string name = p.Trim();
+            int par = name.LastIndexOf(" (", StringComparison.Ordinal);
+            if (par > 0) name = name.Substring(0, par);
+            if (name.Length > 0 && !ep.Programs.Contains(name) && ep.Programs.Count < 3) ep.Programs.Add(name);
+        }
+    }
+
+    static void AddSpikeProgram(Ep ep, string d) {
+        if (!d.StartsWith("SPIKE: ", StringComparison.Ordinal)) return;
+        int op = d.IndexOf(" opened ", StringComparison.Ordinal);
+        if (op > 7) {
+            string name = d.Substring(7, op - 7).Trim();
+            if (name.Length > 0 && !ep.Programs.Contains(name) && ep.Programs.Count < 3) ep.Programs.Add(name);
+        }
+    }
+
+    static int GroupedBursts(string d) {
+        int i = d.IndexOf(" more burst(s)", StringComparison.Ordinal);
+        if (i < 0) return 0;
+        int j = i - 1;
+        while (j >= 0 && char.IsDigit(d[j])) j--;
+        int n;
+        if (int.TryParse(d.Substring(j + 1, i - j - 1), out n)) return n;
+        return 0;
+    }
+
+    static double SpikeCount(string d) {
+        if (!d.StartsWith("SPIKE: ", StringComparison.Ordinal)) return double.NaN;
+        // service: ... "name" started or stopped N times; others: SPIKE: N ...
+        int q = d.IndexOf("\" started or stopped ", StringComparison.Ordinal);
+        if (q > 0) return FirstNumber(d.Substring(q));
+        return FirstNumber(d.Substring(7));
+    }
+
+    static double FirstNumber(string s) {
+        for (int i = 0; i < s.Length; i++) {
+            if (char.IsDigit(s[i]) && (i == 0 || !char.IsLetter(s[i - 1]))) {
+                double v; string u;
+                if (ReadNumber(s, i, out v, out u)) return v;
+            }
+        }
+        return double.NaN;
+    }
+
+    static byte[] ReadAll(string f) {
+        using (FileStream fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+            byte[] b = new byte[fs.Length];
+            int off = 0, n;
+            while (off < b.Length && (n = fs.Read(b, off, b.Length - off)) > 0) off += n;
+            return b;
+        }
+    }
+
+    static bool Match(byte[] b, int i, int end, byte[] p) {
+        if (i + p.Length > end) return false;
+        for (int j = 0; j < p.Length; j++) if (b[i + j] != p[j]) return false;
+        return true;
+    }
+
+    static void Scan(byte[] b, List<Ev> outEvs) {
+        int lineStart = 0;
+        int i = 0;
+        int found = 0; // 1 thr, 2 nor, 3 spk, 4 sys
+        while (i <= b.Length) {
+            if (i == b.Length || b[i] == 10) {
+                if (found != 0 && i > lineStart) {
+                    int end = i;
+                    if (end > lineStart && b[end - 1] == 13) end--;
+                    Ev e = ParseLine(b, lineStart, end, found);
+                    if (e != null) outEvs.Add(e);
+                }
+                found = 0;
+                lineStart = i + 1;
+                i++;
+                continue;
+            }
+            if (found == 0 && b[i] == (byte)'"') {
+                if (Match(b, i, b.Length, PAct)) {
+                    int k = i + PAct.Length;
+                    if (Match(b, k, b.Length, AThr)) found = 1;
+                    else if (Match(b, k, b.Length, ANor)) found = 2;
+                    else if (Match(b, k, b.Length, ASpk)) found = 3;
+                } else if (Match(b, i, b.Length, PSys)) found = 4;
+            }
+            i++;
+        }
+    }
+
+    static string Field(string line, string name) {
+        string k = "\"" + name + "\":\"";
+        int i = line.IndexOf(k, StringComparison.Ordinal);
+        if (i < 0) return "";
+        i += k.Length;
+        StringBuilder sb = new StringBuilder();
+        while (i < line.Length) {
+            char c = line[i];
+            if (c == '\\' && i + 1 < line.Length) {
+                char n = line[i + 1];
+                if (n == 'n') sb.Append('\n'); else if (n == 't') sb.Append('\t'); else if (n == 'u' && i + 5 < line.Length) { int cp; if (int.TryParse(line.Substring(i + 2, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out cp)) sb.Append((char)cp); i += 4; } else sb.Append(n);
+                i += 2; continue;
+            }
+            if (c == '"') break;
+            sb.Append(c); i++;
+        }
+        return sb.ToString();
+    }
+
+    static Ev ParseLine(byte[] b, int start, int end, int found) {
+        string line = Encoding.UTF8.GetString(b, start, end - start);
+        Ev e = new Ev();
+        e.Line = line;
+        e.Ts = Field(line, "timestamp");
+        e.Cat = Field(line, "category").ToUpperInvariant();
+        e.Act = Field(line, "action").ToUpperInvariant();
+        e.Detail = Field(line, "detail");
+        DateTimeOffset t;
+        if (!DateTimeOffset.TryParse(e.Ts, CultureInfo.InvariantCulture, DateTimeStyles.None, out t)) return null;
+        e.T = t;
+        if (e.Cat == "EVT" && e.Act == "THRESHOLD") e.Kind = 0;
+        else if (e.Cat == "EVT" && e.Act == "NORMAL") e.Kind = 1;
+        else if (e.Cat == "EVT" && e.Act == "SPIKE") e.Kind = 2;
+        else if (e.Cat == "SYS") e.Kind = 3;
+        else return null;
+        string d = e.Detail;
+        if (e.Kind == 0 || e.Kind == 1) {
+            string body = d;
+            if (body.StartsWith("Still high: ", StringComparison.Ordinal)) body = body.Substring(12);
+            else if (body.StartsWith("Still low: ", StringComparison.Ordinal)) body = body.Substring(11);
+            if (body.StartsWith("CPU ", StringComparison.Ordinal)) { e.Metric = "cpu"; }
+            else if (body.StartsWith("Memory ", StringComparison.Ordinal)) { e.Metric = "mem"; }
+            else if (body.StartsWith("GPU ", StringComparison.Ordinal)) { e.Metric = "gpu"; }
+            else if (body.StartsWith("Disk ", StringComparison.Ordinal) && body.Length > 7) { e.Metric = "disk:" + body.Substring(5, 2).ToUpperInvariant(); }
+            else if (body.Length > 2 && body[1] == ':') { e.Metric = "disk:" + body.Substring(0, 2).ToUpperInvariant(); }
+            else return null;
+            e.Key = e.Metric;
+        } else if (e.Kind == 2) {
+            string m, key;
+            SpikeKey(d, out key, out m);
+            e.Key = key; e.Metric = m;
+        } else {
+            if (!(e.Act.StartsWith("CPU", StringComparison.Ordinal) || e.Act.StartsWith("RAM", StringComparison.Ordinal) || e.Act.StartsWith("DISK", StringComparison.Ordinal) || e.Act.StartsWith("GPU", StringComparison.Ordinal))) return null;
+            e.Metric = e.Act; e.Key = "sys:" + e.Act;
+        }
+        return e;
+    }
+
+    static void SpikeKey(string d, out string key, out string metric) {
+        string body = d.StartsWith("SPIKE: ", StringComparison.Ordinal) ? d.Substring(7) : d;
+        int q1 = body.IndexOf("the Windows service \"", StringComparison.Ordinal);
+        if (q1 == 0) {
+            int s = 21;
+            int q2 = body.IndexOf('"', s);
+            string svc = q2 > s ? body.Substring(s, q2 - s) : "?";
+            key = "spike:svc:" + svc; metric = "service " + svc + " restarting";
+            return;
+        }
+        int op = body.IndexOf(" opened ", StringComparison.Ordinal);
+        if (op > 0 && body.IndexOf("network connections", StringComparison.Ordinal) > 0) {
+            string p = body.Substring(0, op);
+            key = "spike:net:" + p; metric = p + " opening many network connections";
+            return;
+        }
+        if (body.IndexOf("file changes", StringComparison.Ordinal) > 0) { key = "spike:file"; metric = "file changes in the watched folders"; return; }
+        if (body.IndexOf("programs started", StringComparison.Ordinal) > 0) { key = "spike:proc"; metric = "many programs starting"; return; }
+        key = "spike:other"; metric = "unusual burst of activity";
+    }
+
+    static DateTimeOffset ParseIso(string s, DateTimeOffset def) {
+        DateTimeOffset t;
+        if (DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out t)) return t;
+        return def;
+    }
+    static string Iso(DateTimeOffset t) { return t.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture); }
+    static string Esc(string s) {
+        if (string.IsNullOrEmpty(s)) return "";
+        StringBuilder sb = new StringBuilder(s.Length + 8);
+        foreach (char c in s) {
+            if (c == '"') sb.Append("\\\"");
+            else if (c == '\\') sb.Append("\\\\");
+            else if (c < 32 || c > 126) sb.Append("\\u").Append(((int)c).ToString("x4"));
+            else sb.Append(c);
+        }
+        return sb.ToString();
+    }
+}
+'@
+    }
+    $script:EpisodesReady = [bool]('SysWatchEpisodes72' -as [type])
+} catch {
+    $script:EpisodesReady = $false
 }
 
 # ---------------- Today's Activity Summary ----------------
@@ -3785,7 +4293,7 @@ function Send-SessionBundle {
     $sw.Stop()
     try { $Context.Response.Headers['X-SysWatch-Session-Events'] = [string]$r.SessionEvents } catch { }
     try { $Context.Response.Headers['X-SysWatch-Session-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v7.1' } catch { }
+    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v7.2' } catch { }
     if ($format -eq 'jsonl') {
         try { $Context.Response.Headers['Content-Disposition'] = 'attachment; filename="syswatch-session-' + $stamp + '.jsonl"' } catch { }
         Send-ChunkedBytes $Context 200 'application/x-ndjson; charset=utf-8' ($Utf8.GetBytes([string]$r.SessionJsonl))
@@ -4038,11 +4546,91 @@ function New-DailyDigest {
     $r = [SysWatchEngine66]::DailyDigest([string[]]$files, [datetimeoffset]$now, $script:Version, $storageText, $storageJson)
     $json = [string]$r.DigestJson
     $txt = [string]$r.DigestText
+    # v7.2: add an Alert Episodes section (count, longest, top summaries) for the last 24 hours.
+    try {
+        if ($script:EpisodesReady) {
+            $epNow = [datetimeoffset]$now
+            $epJson = [SysWatchEpisodes72]::Build([string[]]$files, $epNow.AddHours(-24).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture), '', $epNow.ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture), '24h', $script:Version, 300)
+            $ep = $epJson | ConvertFrom-Json
+            $top = @($ep.episodes | Select-Object -First 5 | ForEach-Object { [ordered]@{ id = $_.id; kind = $_.kind; metric = $_.metric; start = $_.start; end = $_.end; ongoing = $_.ongoing; duration_text = $_.duration_text; summary = $_.summary } })
+            $longest = $null
+            if ($ep.longest) { $longest = [ordered]@{ id = $ep.longest.id; kind = $ep.longest.kind; metric = $ep.longest.metric; duration_text = $ep.longest.duration_text; summary = $ep.longest.summary } }
+            $sec = [ordered]@{ count = [int]$ep.count; ongoing = [int]$ep.ongoing; threshold_episodes = [int]$ep.threshold_episodes; spike_episodes = [int]$ep.spike_episodes; legacy_episodes = [int]$ep.legacy_episodes; longest = $longest; top = $top }
+            $secJson = ConvertTo-Json -InputObject $sec -Depth 6 -Compress
+            if ($json.TrimEnd().EndsWith('}')) {
+                $jt = $json.TrimEnd()
+                $json = $jt.Substring(0, $jt.Length - 1) + ',"episodes":' + $secJson + '}'
+            }
+            $nl = [char]10
+            $add = $nl + 'Alert episodes (last 24 hours)' + $nl
+            $add += '  ' + [int]$ep.count + ' episode(s): ' + [int]$ep.threshold_episodes + ' threshold, ' + [int]$ep.spike_episodes + ' spike, ' + [int]$ep.legacy_episodes + ' legacy; ' + [int]$ep.ongoing + ' ongoing.' + $nl
+            if ($longest) { $add += '  Longest: ' + $longest.duration_text + ' - ' + $longest.summary + $nl }
+            foreach ($t in $top) { $add += '  - ' + $t.summary + $nl }
+            $txt = $txt.TrimEnd() + $nl + $add
+        }
+    } catch { }
     if (-not (Test-Path -LiteralPath $StatePath -PathType Container)) { New-Item -ItemType Directory -Path $StatePath -Force | Out-Null }
     Write-DigestFile (Get-DigestJsonFile) ($json + [char]10)
     Write-DigestFile (Get-DigestTextFile) $txt
     $sw.Stop()
     return [ordered]@{ json = $json; total_ms = [math]::Round($sw.Elapsed.TotalMilliseconds, 1); engine_ms = [long]$r.DigestMs }
+}
+
+# v7.2: Alert Episodes Timeline.
+function Get-EpisodesJson {
+    param($Range)
+    $now = [datetimeoffset](Get-Date)
+    $sinceIso = ''
+    $untilIso = ''
+    $label = 'today'
+    $files = @()
+    if ($null -ne $Range) {
+        $label = [string]$Range.range
+        if (-not $label) { $label = 'date' }
+        if ($null -ne $Range.since) { $sinceIso = ([datetimeoffset]$Range.since).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture) }
+        if ($null -ne $Range.until) { $untilIso = ([datetimeoffset]$Range.until).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture) }
+        $files = @($Range.files)
+        if (-not $Range.range -and $Range.date) {
+            # Single day picked without a range: that whole day.
+            $dd = [datetime]::ParseExact([string]$Range.date, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
+            $off = ([datetimeoffset](Get-Date)).Offset
+            $ds = [datetimeoffset]::new($dd.Year, $dd.Month, $dd.Day, 0, 0, 0, $off)
+            $sinceIso = $ds.ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+            $untilIso = $ds.AddDays(1).AddSeconds(-1).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+        }
+    } else {
+        $today = [datetimeoffset]::new($now.Year, $now.Month, $now.Day, 0, 0, 0, $now.Offset)
+        $sinceIso = $today.ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
+        # Include yesterday's file too, so an episode that began before midnight is still joined correctly.
+        foreach ($d in @($now.AddDays(-1), $now)) {
+            $f = Join-Path $LogPath ('syswatch-' + $d.ToString('yyyy-MM-dd') + '.jsonl')
+            if (Test-Path -LiteralPath $f -PathType Leaf) { $files += $f }
+        }
+    }
+    if (-not $script:EpisodesReady) { throw 'The episodes engine is not available.' }
+    return [SysWatchEpisodes72]::Build([string[]]$files, $sinceIso, $untilIso, $now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture), $label, $script:Version, 300)
+}
+
+function Send-Episodes {
+    param($Context, $Query)
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    try {
+        $range = $null
+        $q = @{}
+        foreach ($k in $Query.AllKeys) { if ($k) { $q[$k] = $Query[$k] } }
+        if (-not $q['range'] -and -not $q['since'] -and -not $q['until'] -and -not $q['date']) { $q['range'] = 'today' }
+        $range = Resolve-EventRange $q
+        if ($null -ne $range -and $range.error) {
+            Send-Json $Context 400 ([ordered]@{ ok = $false; error = [string]$range.error })
+            return
+        }
+        $json = Get-EpisodesJson $range
+        $sw.Stop()
+        $json = $json.Substring(0, $json.Length - 1) + ',"query_ms":' + [string][math]::Round($sw.Elapsed.TotalMilliseconds, 1) + '}'
+        Send-Response $Context 200 'application/json; charset=utf-8' ($Utf8.GetBytes($json))
+    } catch {
+        Send-Json $Context 500 ([ordered]@{ ok = $false; error = ('Could not build the episodes: ' + $_.Exception.Message) })
+    }
 }
 
 function Send-DailyDigest {
@@ -4095,7 +4683,7 @@ function Send-DailyDigest {
 }
 
 # =====================================================================
-#  v7.1: SAVED VIEWS  (state\saved-views.json)
+#  v7.2: SAVED VIEWS  (state\saved-views.json)
 # =====================================================================
 #  GET  /api/saved-views   list saved views (seeds 3 starter views if the file is missing)
 #  POST /api/saved-views   op = add | rename | delete   (localhost dashboard only,
@@ -4348,7 +4936,7 @@ function Invoke-SavedViewsChange {
 }
 
 # =====================================================================
-#  v7.1: THRESHOLD SETTINGS API  (state\thresholds.json)
+#  v7.2: THRESHOLD SETTINGS API  (state\thresholds.json)
 # =====================================================================
 #  GET  /api/thresholds   current thresholds + defaults + latest readings
 #  POST /api/thresholds   op = set | reset   (localhost dashboard only,
@@ -4592,14 +5180,14 @@ function Handle-Request {
             Send-Json $Context ([int]$wf.code) $wf.body
             return
         } elseif ($path -eq '/api/thresholds') {
-            # v7.1: set / reset the resource alert thresholds.
+            # v7.2: set / reset the resource alert thresholds.
             $bodyText = ''
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $th = Invoke-ThresholdsChange $bodyText
             Send-Json $Context ([int]$th.code) $th.body
             return
         } elseif ($path -eq '/api/saved-views') {
-            # v7.1: add / rename / delete a saved view.
+            # v7.2: add / rename / delete a saved view.
             $bodyText = ''
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $sv = Invoke-SavedViewsChange $bodyText
@@ -4628,6 +5216,10 @@ function Handle-Request {
         }
         $html = [System.IO.File]::ReadAllBytes($IndexFile)
         Send-Response $Context 200 'text/html; charset=utf-8' $html
+        return
+    }
+    if ($path -eq '/api/episodes') {
+        Send-Episodes $Context $req.QueryString
         return
     }
     if ($path -eq '/api/events') {
