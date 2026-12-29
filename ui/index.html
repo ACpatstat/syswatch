@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v7.2.1 - Live Log Dashboard</title>
+<title>SysWatch v7.3 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -203,7 +203,7 @@
   button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
   button.mbadge.na { color: var(--muted); }
   button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
-  /* ---- v7.2.1: prominent quick-filter pills + live feed search ---- */
+  /* ---- v7.3: prominent quick-filter pills + live feed search ---- */
   .quickfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .quickfilters .qlabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
   .quickpill { border-radius: 999px; padding: 9px 20px; font-weight: bold; font-size: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
@@ -213,7 +213,7 @@
   .quickpill[data-quick="ALERTS"] { color: var(--crit); }
   .quickpill[data-quick="DEV"] { color: var(--dev); }
   .quickpill[data-quick="SVC"] { color: var(--svc); }
-  /* ---- v7.2.1: Devices stream + Record Session ---- */
+  /* ---- v7.3: Devices stream + Record Session ---- */
   .cat[data-cat="DEV"] { color: var(--dev); }
   .b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
   .badge.b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
@@ -230,7 +230,7 @@
   .quickpill.active { background: #14302a; color: #ffffff; outline: 3px solid var(--accent); border-color: var(--accent); }
   #quickSearch { flex: 1 1 260px; min-width: 180px; font-size: 15px; padding: 9px 12px; }
   button.quickclear { padding: 8px 14px; font-weight: bold; }
-  /* ---- v7.2.1: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
+  /* ---- v7.3: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
   .ssdbadge {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
     font-size: 12px; background: #0e2618; color: #c9f5dc; border: 1px solid #1f7a55; white-space: nowrap;
@@ -239,7 +239,7 @@
   .ssdbadge .ssdmode { color: var(--accent); font-weight: bold; }
   .ssdbadge.warn { background: #2a2408; border-color: #6b5a12; }
   .ssdbadge.high { background: #2e1012; border-color: #7a2a2e; }
-  /* ---- v7.2.1: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
+  /* ---- v7.3: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
   .recent5 { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; }
   .recent5 .rlabel { font-weight: bold; color: var(--accent); font-size: 14px; white-space: nowrap; }
   .recent5 .ritem { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
@@ -297,7 +297,7 @@
   details.iraw pre { white-space: pre-wrap; word-break: break-all; color: #c3d1dd; font-size: 12px; margin: 8px 0 2px; }
   .inspector-nav { color: var(--muted); font-size: 12px; margin-top: 12px; }
 
-  /* ---- v7.2.1: Live Watch Rules + Pause Feed / Jump to Latest ---- */
+  /* ---- v7.3: Live Watch Rules + Pause Feed / Jump to Latest ---- */
   .liverules { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
   .liverules h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
   .lrtemplates { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
@@ -325,7 +325,7 @@
   .rtag.hit { background: #4a3608; color: #ffe9b0; border-color: #a8841c; }
   .rreason { color: #ffd27a; font-size: 12px; margin-top: 2px; }
 
-  /* ---- v7.2.1: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
+  /* ---- v7.3: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
   .v66grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; margin: 0 0 14px; }
   .v66card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .v66head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
@@ -359,7 +359,7 @@
   .tl10-leg:hover { border-color: var(--accent); color: #ffffff; }
   .tl10-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
-  /* ---- v7.2.1: Watched Folders, Power events, Daily Log Digest ---- */
+  /* ---- v7.3: Watched Folders, Power events, Daily Log Digest ---- */
   .quickpill[data-quick="PWR"] { color: #fbbf24; }
   .cat[data-cat="PWR"] { color: #fbbf24; }
   .b-PWR, .badge.b-PWR { color: #fbbf24; border-color: #78590f; background: #2a2108; }
@@ -385,7 +385,7 @@
   .ddcats { display: flex; flex-wrap: wrap; gap: 6px; }
   .ddcat { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; background: var(--panel2); }
   .ddstorage { margin-top: 10px; color: var(--muted); font-size: 13px; }
-  /* ---- v7.2.1: Time Range picker, multi-select categories, Saved Views, SPIKE badge ---- */
+  /* ---- v7.3: Time Range picker, multi-select categories, Saved Views, SPIKE badge ---- */
   .trbar, .svpanel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
   .trpill, .msp { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: #d6e2ec; cursor: pointer; }
   .trpill.active, .msp.active { border-color: var(--accent); background: #0f2f3b; color: #7fe3ff; font-weight: bold; }
@@ -409,7 +409,7 @@
   .spiketag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: bold; color: #1a1200; background: #fbbf24; }
   tr.evrow.spike td { background: rgba(251, 191, 36, .10); }
   tr.evrow.spike td:first-child { box-shadow: inset 4px 0 0 #fbbf24; }
-  /* ---- v7.2.1: Threshold Alerts settings panel, THRESHOLD/NORMAL badges, Log storage line ---- */
+  /* ---- v7.3: Threshold Alerts settings panel, THRESHOLD/NORMAL badges, Log storage line ---- */
   .thpanel { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
   .thhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .thgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 8px; }
@@ -432,7 +432,7 @@
   tr.evrow.thresh td { background: rgba(255, 123, 123, .10); }
   tr.evrow.thresh td:first-child { box-shadow: inset 4px 0 0 #ff7b7b; }
   tr.evrow.normal td:first-child { box-shadow: inset 4px 0 0 #4ade80; }
-  /* v7.2.1: Alert Episodes Timeline */
+  /* v7.3: Alert Episodes Timeline */
   .eppanel { margin: 10px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 10px 12px; }
   .eppanel > summary { cursor: pointer; font-weight: bold; font-size: 15px; }
   .eppanel > .note { margin: 6px 0 0; color: #c3d0dc; }
@@ -454,12 +454,36 @@
   .epdetail { margin: 8px 0 0; padding: 8px 8px 2px 22px; border-top: 1px solid var(--line); }
   .epdetail li { cursor: pointer; margin: 0 0 6px; padding: 4px 6px; border-radius: 4px; line-height: 1.45; color: #e6eef5; }
   .epdetail li:hover { background: #17293a; text-decoration: underline; }
+  /* v7.3: Log Storage Settings card */
+  .stcard { margin: 8px 0 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); color: #d6e2ec; font-size: 13px; }
+  .sthead { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+  .sthead b { font-size: 14px; color: #e6eef5; }
+  .stbar { height: 12px; border-radius: 999px; background: #0b141d; border: 1px solid var(--line); overflow: hidden; margin: 8px 0; }
+  .stbar > div { height: 100%; width: 0; background: #22c55e; transition: width .4s; }
+  .stbar.warn > div { background: #f59e0b; }
+  .stbar.high > div { background: #ef4444; }
+  .stdays { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .stday { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; background: #0d1a26; }
+  .stmuted { color: #b4c3d0; }
+  .stsettings { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .stsettings summary { cursor: pointer; font-weight: bold; }
+  .strow { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 8px; }
+  .strow label { display: inline-flex; gap: 6px; align-items: center; }
+  .strow select, .strow input { background: #0b141d; color: #e6eef5; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+  .strow input[type=number] { width: 90px; }
+  .sthelp { color: #b4c3d0; margin: 4px 0 0; line-height: 1.45; }
+  .stpreview { margin-top: 8px; padding: 8px 10px; border: 1px dashed #425466; border-radius: 6px; background: #0d1620; }
+  .stpreview.pending { border-color: #f59e0b; }
+  .stdialog { border: 1px solid var(--line); border-radius: 10px; background: #0d1620; color: #e6eef5; padding: 16px 18px; max-width: 520px; }
+  .stdialog::backdrop { background: rgba(0,0,0,.55); }
+  .stdialog h3 { margin: 0 0 8px; }
+  .stactions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v7.2.1 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v7.3 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -731,7 +755,45 @@
     <ul class="svlist" id="svList"></ul>
   </section>
 
-  <div class="logline" id="logStorageLine" aria-live="polite">Log storage: checking...</div>
+  <section class="stcard" id="storageCard" aria-label="Log storage">
+    <div class="sthead"><b id="stHeadline">Log storage: checking...</b><span class="stmuted" id="stSpan"></span></div>
+    <div class="stbar" id="stBar" role="progressbar" aria-label="Log storage used"><div id="stBarFill"></div></div>
+    <div class="stdays" id="stDays"></div>
+    <div id="stEstimate" class="stmuted"></div>
+    <details class="stsettings" id="retentionPanel">
+      <summary>Log Storage Settings</summary>
+      <div class="strow">
+        <label>Keep days
+          <select id="retKeep" aria-label="How many days of logs to keep">
+            <option value="off">Off</option>
+            <option value="3">3 days</option>
+            <option value="7">7 days</option>
+            <option value="14">14 days</option>
+            <option value="30">30 days</option>
+            <option value="custom">Custom...</option>
+          </select>
+        </label>
+        <label id="retCustomWrap" hidden>Custom days <input type="number" id="retCustom" min="1" max="3650" step="1" value="10"></label>
+        <label>MB cap <input type="number" id="retMax" min="50" max="2000" step="1" value="250"></label>
+        <button type="button" id="retPreview">Preview</button>
+        <button type="button" id="retReset">Reset to defaults</button>
+      </div>
+      <p class="sthelp" id="retKeepHelp"></p>
+      <p class="sthelp" id="retMaxHelp"></p>
+      <p class="sthelp">Whichever limit is stricter wins. Today's active log is never deleted. Preview always runs first: nothing is saved or deleted until you click Confirm.</p>
+      <div class="stpreview" id="retPreviewBox" hidden></div>
+    </details>
+  </section>
+  <dialog class="stdialog" id="retDialog" aria-labelledby="retDialogTitle">
+    <h3 id="retDialogTitle">Confirm log storage change</h3>
+    <p id="retDialogText"></p>
+    <p class="sthelp" id="retDialogDays" hidden></p>
+    <p class="sthelp" id="retDialogSettings"></p>
+    <div class="stactions">
+      <button type="button" id="retCancel">Cancel</button>
+      <button type="button" id="retConfirm">Confirm</button>
+    </div>
+  </dialog>
 
   <details class="thpanel" id="thresholdPanel">
     <summary class="thhead"><span class="qlabel">Threshold Alerts settings</span> <span class="thmsg" id="thSummary">Get a plain-English alert when CPU, memory, disk space or GPU stays past a limit.</span></summary>
@@ -844,7 +906,7 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v7.2.1 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v7.3 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
 <div id="inspectorBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
 <aside id="eventInspector" class="inspector" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle" aria-hidden="true">
@@ -876,7 +938,7 @@
 <script>
 (function () {
   var state = { category: 'ALL', q: '', date: '', paused: false, followToday: true, debug: false };
-  // v7.2.1: time range + multi-select event types.
+  // v7.3: time range + multi-select event types.
   var tr = { range: 'live', since: '', until: '', multi: [], historical: false, force: false, lastHistAt: 0 };
   var lastData = null;        // last /api/events response
   var lastDayAll = null;      // whole selected day (for watchlist counts), { date, events }
@@ -1101,7 +1163,7 @@
     if (!data._keep) lastData = data;
     var events = data._keep ? (data.events || []) : viewEvents(data);
     if (!Array.isArray(events)) events = [events];
-    // v7.2.1: while the feed is paused, keep the visible rows (and inspector rows) frozen.
+    // v7.3: while the feed is paused, keep the visible rows (and inspector rows) frozen.
     var fkey = state.category + '|' + state.q + '|' + state.date + '|' + tr.range + '|' + tr.since + '|' + tr.until + '|' + tr.multi.join(',');
     var skipFeed = feedPaused && !feedForceRender && fkey === feedFrozenFilter && currentEvents.length > 0;
     if (skipFeed) {
@@ -1267,7 +1329,7 @@
     });
   }
 
-  // v7.2.1: query string for the active time range + multi-select types (empty when live + no multi).
+  // v7.3: query string for the active time range + multi-select types (empty when live + no multi).
   function rangeParams() {
     var p = '';
     if (tr.range && tr.range !== 'live') {
@@ -1304,7 +1366,7 @@
     var rp = rangeParams();
     params += rp;
     if (!rp && !state.followToday && state.date) params += '&date=' + encodeURIComponent(state.date);
-    // v7.2.1: when the range is in the past, do not keep re-reading it every 1.5 s (live append paused).
+    // v7.3: when the range is in the past, do not keep re-reading it every 1.5 s (live append paused).
     var hist = rangeIsHistorical();
     var skipEvents = hist && !tr.force && lastData && (Date.now() - tr.lastHistAt) < 30000;
     tr.force = false;
@@ -1369,7 +1431,7 @@
     var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
     if (state.debug && wasPaused) { state.paused = false; loadDebug(); state.paused = true; }
   });
-  // v7.2.1: clicking a row opens the Event Inspector (see below).
+  // v7.3: clicking a row opens the Event Inspector (see below).
 
   $('pauseBtn').addEventListener('click', function () {
     state.paused = !state.paused;
@@ -1380,7 +1442,7 @@
   });
 
 
-  // ---------- v7.2.1: quick-filter pills + live feed search ----------
+  // ---------- v7.3: quick-filter pills + live feed search ----------
   function syncQuickFilters() {
     Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-quick') === state.category);
@@ -1542,7 +1604,7 @@
   function renderDisk(g) {
     if (!g) { $('diskText').textContent = 'No disk info yet.'; return; }
     var pct = Number(g.pct_used) || 0;
-    $('diskText').textContent = (Number(g.used_mb) || 0).toFixed(1) + ' MB / ' + g.max_mb + ' MB (' + pct.toFixed(0) + '%)  |  ' + g.retention_days + '-day retention  |  ' + (g.file_count || 0) + ' file(s)';
+    $('diskText').textContent = (Number(g.used_mb) || 0).toFixed(1) + ' MB / ' + g.max_mb + ' MB (' + pct.toFixed(0) + '%)  |  ' + (Number(g.retention_days) > 0 ? (g.retention_days + '-day retention') : 'keep-days off') + '  |  ' + (g.file_count || 0) + ' file(s)';
     var f = $('diskFill');
     f.style.width = Math.max(1, Math.min(100, pct)) + '%';
     f.className = 'fill' + (g.status === 'high' ? ' high' : (g.status === 'warn' ? ' warn' : ''));
@@ -1717,7 +1779,7 @@
   });
 
 
-  // ---------- v7.2.1: Plain-English Event Inspector ----------
+  // ---------- v7.3: Plain-English Event Inspector ----------
   var inspectorKey = '';        // event key of the row shown in the drawer
   var inspectorEvent = null;    // the event object shown in the drawer
   var inspectorReturnFocus = null;
@@ -2012,7 +2074,7 @@
     } else { fallback(); }
   });
 
-  // ---------- v7.2.1: Export Filtered (active quick filter + search) ----------
+  // ---------- v7.3: Export Filtered (active quick filter + search) ----------
   function filteredLabel() {
     var names = { ALL: 'All', PROC: 'Process', NET: 'Network', FILE: 'File', ALERTS: 'Alerts' };
     var c = state.category || 'ALL';
@@ -2068,7 +2130,7 @@
   $('exportFilteredCsv').addEventListener('click', function () { exportFiltered('csv'); });
   $('exportFilteredJsonl').addEventListener('click', function () { exportFiltered('jsonl'); });
 
-  // ---------- v7.2.1: Storage & SSD Mode header badge ----------
+  // ---------- v7.3: Storage & SSD Mode header badge ----------
   function renderSsdBadge(s) {
     var el = $('ssdBadge');
     if (!el || !s) return;
@@ -2092,7 +2154,7 @@
       (ssd.status_interval_sec ? '; status.json is updated about every ' + ssd.status_interval_sec + ' seconds' : '') + '.';
   }
 
-  // ---------- v7.2.1: Last 5 Minutes live activity summary ----------
+  // ---------- v7.3: Last 5 Minutes live activity summary ----------
   function renderRecent5(s) {
     var r = s && s.recent_5min;
     if (!r) return;
@@ -2105,7 +2167,7 @@
     if (t) t.textContent = r.sentence || '';
   }
 
-  // ---------- v7.2.1: Storage & SSD Mode clickable popover ----------
+  // ---------- v7.3: Storage & SSD Mode clickable popover ----------
   var lastStatusForPop = null;
   function ctTime(ts) {
     if (!ts) return 'none yet';
@@ -2129,7 +2191,7 @@
     html += row('Oldest log', ctTime(span.oldest_timestamp || g.oldest_timestamp));
     html += row('Newest log', ctTime(span.newest_timestamp || g.newest_timestamp));
     html += row('Safe rotation', (rot.status ? String(rot.status).toUpperCase() : '?') + ' - ' + (rot.text || ''));
-    html += row('Retention', (rot.retention_days !== undefined ? rot.retention_days : g.retention_days) + ' days, cap ' + (rot.max_mb !== undefined ? rot.max_mb : g.max_mb) + ' MB');
+    var retDays = (rot.retention_days !== undefined ? rot.retention_days : g.retention_days); html += row('Retention', (Number(retDays) > 0 ? (retDays + ' days') : 'keep-days off') + ', cap ' + (rot.max_mb !== undefined ? rot.max_mb : g.max_mb) + ' MB');
     html += row('Last cleanup', rot.last_prune_text || 'not recorded yet');
     html += row('Log writing', csvLive === false ? 'SSD-friendly: JSONL-only (no live CSV file)' : 'JSONL + CSV');
     html += row('Batch writes', (ssd.flush_interval_sec ? 'every ' + ssd.flush_interval_sec + 's batch' : '4s batch') + (ssd.flush_max_lines ? ' (or ' + ssd.flush_max_lines + ' events)' : ''));
@@ -2157,7 +2219,7 @@
   }
 
 
-  // ---------- v7.2.1: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
+  // ---------- v7.3: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
   var liveRules = [];
   var lrLoadedAt = 0;
   var lrTypeNames = { process: 'App / Process starts', folder: 'Watched folder changes', host: 'Outbound host connects' };
@@ -2284,7 +2346,7 @@
   lrHelp();
   loadLiveRules(true);
 
-  // ---------- v7.2.1: Pause Feed / Resume + Jump to Latest ----------
+  // ---------- v7.3: Pause Feed / Resume + Jump to Latest ----------
   var feedPaused = false;
   var feedForceRender = false;
   var feedShownKeys = {};
@@ -2338,7 +2400,7 @@
     }
   }, { passive: true });
 
-  // ---- v7.2.1: Top Resource Hogs + Last 10 Minutes Live Timeline ----
+  // ---- v7.3: Top Resource Hogs + Last 10 Minutes Live Timeline ----
   var lastTopHogsAt = 0;
   var lastTimelineAt = 0;
   function filterByProcessName(procName) {
@@ -2447,7 +2509,7 @@
   });
 
 
-  // ---------- v7.2.1: Record Session debug bundle ----------
+  // ---------- v7.3: Record Session debug bundle ----------
   var recStart = null;       // ISO start time while recording
   var recLast = null;        // { start, end } of the last finished session
   var recTimer = null;
@@ -2573,7 +2635,7 @@
   }
 
 
-  // ---------- v7.2.1: Watched Folders & File Watcher ----------
+  // ---------- v7.3: Watched Folders & File Watcher ----------
   var wfPaused = false;
   function wfRender(d) {
     if (!d) return;
@@ -2630,7 +2692,7 @@
     setInterval(wfLoad, 10000);
   }
 
-  // ---------- v7.2.1: Daily Log Digest (Last 24 Hours) ----------
+  // ---------- v7.3: Daily Log Digest (Last 24 Hours) ----------
   function ddTop(list) {
     if (!list || !list.length) return '<li class="meta">none</li>';
     return list.map(function (x) { return '<li>' + esc(x.name) + ' <span class="meta">(' + esc(String(x.count)) + ')</span></li>'; }).join('');
@@ -2676,7 +2738,7 @@
   }
 
 
-  // ---------- v7.2.1: Time Range picker + multi-select event types ----------
+  // ---------- v7.3: Time Range picker + multi-select event types ----------
   function updateRangeState(hist, data) {
     var el = $('trState');
     if (!el) return;
@@ -2756,7 +2818,7 @@
     tr.force = true;
   });
 
-  // ---------- v7.2.1: Saved Views (state\\saved-views.json via /api/saved-views) ----------
+  // ---------- v7.3: Saved Views (state\\saved-views.json via /api/saved-views) ----------
   var savedViews = [];
   function svMsg(t, bad) {
     var el = $('svMsg');
@@ -2892,7 +2954,7 @@
   svLoad();
 
 
-  // ---------- v7.2.1: Log storage line + Threshold Alerts settings ----------
+  // ---------- v7.3: Log storage line + Threshold Alerts settings ----------
   function renderLogStorageLine(s) {
     var el = $('logStorageLine');
     if (!el || !s) return;
@@ -3002,7 +3064,7 @@
   thLoad();
   setInterval(thLoad, 10000);
 
-  // ---------- v7.2.1: Alert Episodes Timeline ----------
+  // ---------- v7.3: Alert Episodes Timeline ----------
   var epLast = null;
   var epOpen = {};
   function epRangeQuery() {
@@ -3139,6 +3201,147 @@
   setInterval(function () { if (!document.hidden && !rangeIsHistorical()) epLoad(); }, 5000);
   setTimeout(epLoad, 300);
 
+
+
+  // ---------- v7.3: Log Storage Settings ----------
+  var stData = null;
+  var retPending = null;   // { op, keep_days, max_mb, preview }
+  var retLoaded = false;
+  function stEsc(x) { return esc(x); }
+  function stRender(d) {
+    if (!d || !d.ok) return;
+    stData = d;
+    $('stHeadline').textContent = d.headline || 'Log storage';
+    var span = '';
+    if (d.oldest_date) span = 'Oldest day kept: ' + d.days[0].label + ' | Newest day kept: ' + d.days[d.days.length - 1].label;
+    $('stSpan').textContent = span;
+    var pct = Math.max(0, Math.min(100, Number(d.pct_used) || 0));
+    $('stBarFill').style.width = pct + '%';
+    $('stBar').className = 'stbar' + (pct >= 90 ? ' high' : (pct >= 70 ? ' warn' : ''));
+    $('stBar').setAttribute('aria-valuenow', String(Math.round(pct)));
+    $('stDays').innerHTML = (d.days || []).map(function (x) {
+      return '<span class="stday">' + stEsc(x.label) + ': ' + stEsc(Number(x.mb).toFixed(1)) + ' MB</span>';
+    }).join('') || '<span class="stmuted">No log days yet.</span>';
+    $('stEstimate').textContent = d.estimate || '';
+    var r = d.retention || {};
+    if (!retLoaded) {
+      retLoaded = true;
+      retSetControls(r);
+    }
+    retUpdateHelp();
+  }
+  function retSetControls(r) {
+    var k = Number(r.keep_days) || 0;
+    var sel = $('retKeep');
+    if (k === 0) sel.value = 'off';
+    else if ([3, 7, 14, 30].indexOf(k) >= 0) sel.value = String(k);
+    else { sel.value = 'custom'; $('retCustom').value = String(k); }
+    $('retCustomWrap').hidden = sel.value !== 'custom';
+    $('retMax').value = String(r.max_mb || 250);
+  }
+  function stLoad() {
+    fetch('/api/storage', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(stRender).catch(function () { });
+  }
+  function retUpdateHelp() {
+    var v = retValues();
+    var k = v.keep_days === 'off' ? 0 : Number(v.keep_days);
+    var keepHelp = (!k || k < 1) ? 'Keep-days is off: old days are removed only when the MB cap is passed.' : ('Keep the last ' + k + (k === 1 ? ' day' : ' days') + ' of logs (today plus the ' + (k - 1) + ' day' + ((k - 1) === 1 ? '' : 's') + ' before it); older days are removed.');
+    var m = Number(v.max_mb) || 250;
+    $('retKeepHelp').textContent = 'Keep days: ' + keepHelp;
+    $('retMaxHelp').textContent = 'MB cap: When all logs together pass ' + m + ' MB, the oldest days are removed first. Allowed: 50 to 2000 MB.';
+  }
+  function retDayLabel(x) {
+    if (x && x.label) return x.label;
+    var d = String((x && x.date) || '');
+    var m = d.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return d;
+    var names = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return names[Number(m[2]) - 1] + ' ' + Number(m[3]);
+  }
+  function retValues() {
+    var sel = $('retKeep').value;
+    var keep = sel === 'off' ? 'off' : (sel === 'custom' ? Number($('retCustom').value) : Number(sel));
+    return { keep_days: keep, max_mb: Number($('retMax').value) };
+  }
+  function retPost(body) {
+    return fetch('/api/retention', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'X-SysWatch-Control': '1' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); });
+  }
+  function retShowPreview(res, pending) {
+    var box = $('retPreviewBox');
+    box.hidden = false;
+    if (!res.ok || !res.j.ok) {
+      retPending = null;
+      box.className = 'stpreview';
+      box.textContent = (res.j && res.j.error) || 'Could not preview the change.';
+      return;
+    }
+    retPending = pending;
+    box.className = 'stpreview pending';
+    var days = res.j.would_remove_days || [];
+    box.innerHTML = '<b>Preview:</b> ' + stEsc(res.j.message) +
+      (days.length ? '<div class="stdays">' + days.map(function (x) { return '<span class="stday">' + stEsc(retDayLabel(x)) + ': ' + stEsc(Number(x.mb).toFixed(1)) + ' MB</span>'; }).join('') + '</div>' : '') +
+      '<div class="sthelp">Nothing has been saved or deleted yet.</div>' +
+      '<div class="stactions"><button type="button" id="retReview">Review and confirm...</button></div>';
+    $('retReview').addEventListener('click', retOpenDialog);
+  }
+  function retPreview() {
+    var v = retValues();
+    retPost({ op: 'preview', keep_days: v.keep_days, max_mb: v.max_mb }).then(function (res) {
+      retShowPreview(res, { op: 'confirm', keep_days: v.keep_days, max_mb: v.max_mb, message: res.j && res.j.message, days: res.j && res.j.would_remove_days });
+    }).catch(function () { retShowPreview({ ok: false, j: {} }, null); });
+  }
+  function retOpenDialog() {
+    if (!retPending) return;
+    var box = $('retPreviewBox');
+    $('retDialogText').textContent = retPending && retPending.message ? retPending.message : '';
+    var dlgDays = $('retDialogDays');
+    if (dlgDays) {
+      var dd = (retPending && retPending.days) || [];
+      dlgDays.textContent = dd.map(function (x) { return retDayLabel(x) + ': ' + Number(x.mb).toFixed(1) + ' MB'; }).join('   ');
+      dlgDays.hidden = dd.length === 0;
+    }
+    var p = retPending;
+    var keepTxt = p.op === 'reset' ? 'defaults (keep-days off, 250 MB cap)' : ('keep days ' + (p.keep_days === 'off' ? 'off' : p.keep_days) + ', ' + p.max_mb + ' MB cap');
+    $('retDialogSettings').textContent = 'Confirm saves: ' + keepTxt + '. Days listed in the preview will be deleted. Today\'s active log is never deleted.';
+    var dlg = $('retDialog');
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+  }
+  function retCloseDialog() {
+    var dlg = $('retDialog');
+    if (dlg.close) dlg.close(); else dlg.removeAttribute('open');
+  }
+  function retConfirm() {
+    if (!retPending) { retCloseDialog(); return; }
+    var p = retPending;
+    var body = p.op === 'reset' ? { op: 'reset' } : { op: 'confirm', keep_days: p.keep_days, max_mb: p.max_mb };
+    retPost(body).then(function (res) {
+      retCloseDialog();
+      var box = $('retPreviewBox');
+      box.hidden = false;
+      box.className = 'stpreview';
+      box.textContent = (res.j && (res.j.message || res.j.error)) || 'Done.';
+      retPending = null;
+      retLoaded = false;
+      stLoad();
+    }).catch(function () { retCloseDialog(); });
+  }
+  $('retKeep').addEventListener('change', function () { $('retCustomWrap').hidden = $('retKeep').value !== 'custom'; retPending = null; retUpdateHelp(); });
+  $('retCustom').addEventListener('input', function () { retPending = null; retUpdateHelp(); });
+  $('retMax').addEventListener('input', function () { retPending = null; retUpdateHelp(); });
+  $('retPreview').addEventListener('click', retPreview);
+  $('retReset').addEventListener('click', function () {
+    retPost({ op: 'preview', keep_days: 'off', max_mb: 250 }).then(function (res) {
+      retShowPreview(res, { op: 'reset', message: res.j && res.j.message, days: res.j && res.j.would_remove_days });
+    }).catch(function () { });
+  });
+  $('retCancel').addEventListener('click', retCloseDialog);
+  $('retConfirm').addEventListener('click', retConfirm);
+  stLoad();
+  setInterval(stLoad, 15000);
 
   applyDebugUi();
   load();

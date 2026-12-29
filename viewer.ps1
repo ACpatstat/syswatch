@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v7.2.1 live web dashboard server (localhost only).
+    SysWatch v7.3 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -61,7 +61,7 @@ param(
     [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v7.2.1'
+$script:Version = 'v7.3'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -628,7 +628,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"ALERTS\":").Append(cAlerts);
         sb.Append("},");
         sb.Append("\"critical_count\":").Append(cCrit).Append(',');
-        sb.Append("\"engine\":\"csharp-v7.2.1\",");
+        sb.Append("\"engine\":\"csharp-v7.3\",");
         sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
         sb.Append("\"events\":[");
         for (int k = 0; k < take; k++) {
@@ -739,7 +739,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"alerts\":").Append(tAlerts).Append(",\"dev\":").Append(tDev).Append(",\"svc\":").Append(tSvc).Append(",\"pwr\":").Append(tPwr).Append(",\"other\":").Append(tOther).Append(",\"total\":").Append(tAll).Append("},");
         sb.Append("\"peak_minute\":\"").Append(peakLabel).Append("\",\"peak_count\":").Append(peakCount).Append(',');
         sb.Append("\"summary\":\"").Append(JsonEsc(summary)).Append("\",");
-        sb.Append("\"engine\":\"csharp-v7.2.1\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
+        sb.Append("\"engine\":\"csharp-v7.3\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
         r.Body = new UTF8Encoding(false).GetBytes(sb.ToString());
         return r;
     }
@@ -1223,7 +1223,7 @@ public class SysWatchEngine66 {
 
         string gen = now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
         StringBuilder j = new StringBuilder(8192);
-        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v7.2.1\",");
+        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v7.3\",");
         j.Append("\"generated_at\":\"").Append(gen).Append("\",");
         j.Append("\"window_start\":\"").Append(from.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)).Append("\",");
         j.Append("\"window_end\":\"").Append(gen).Append("\",");
@@ -1294,7 +1294,7 @@ public class SysWatchEngine66 {
         return r;
     }
 
-    // ---------------- v7.2.1: time range + multi-select categories ----------------
+    // ---------------- v7.3: time range + multi-select categories ----------------
     public string RangeError = "";
 
     static string ReadAllShared(string file) {
@@ -1343,7 +1343,7 @@ public class SysWatchEngine66 {
         public long MatchedTotal = 0;
     }
 
-    // v7.2.1: byte-level helpers so a 150 MB daily log (360k lines) is scanned without
+    // v7.3: byte-level helpers so a 150 MB daily log (360k lines) is scanned without
     // creating a string per line. Only the rows that are returned are decoded.
     static readonly byte[] KTimestamp = Encoding.ASCII.GetBytes("\"timestamp\":\"");
     static readonly byte[] KCategory = Encoding.ASCII.GetBytes("\"category\":\"");
@@ -1550,7 +1550,7 @@ public class SysWatchEngine66 {
         return q;
     }
 
-    // v7.2.1: /api/events with time range and/or multi-select categories.
+    // v7.3: /api/events with time range and/or multi-select categories.
     public static SysWatchEngine66 QueryEventsRange(string[] files, string category, string query, string severity, bool alertsOnly,
             int limit, int offset, string date, string today, string[] dates, string generatedAt,
             string rangeName, string sinceIso, string untilIso, bool historical) {
@@ -1637,7 +1637,7 @@ public class SysWatchEngine66 {
         sb.Append(",\"ALERTS\":").Append(s.cAlerts);
         sb.Append("},");
         sb.Append("\"critical_count\":").Append(s.cCrit).Append(',');
-        sb.Append("\"engine\":\"csharp-v7.2.1\",");
+        sb.Append("\"engine\":\"csharp-v7.3\",");
         sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
         sb.Append("\"events\":[");
         for (int k = 0; k < take; k++) {
@@ -1649,7 +1649,7 @@ public class SysWatchEngine66 {
         return r;
     }
 
-    // v7.2.1: /api/export with time range and/or multi-select categories. Newest first.
+    // v7.3: /api/export with time range and/or multi-select categories. Newest first.
     public static SysWatchEngine66 BuildRange(string[] files, string format, string category, string query, bool alertsOnly, int limit,
             string date, string version, string generatedAt, string rangeName, string sinceIso, string untilIso) {
         SysWatchEngine66 r = new SysWatchEngine66();
@@ -1739,7 +1739,7 @@ function Send-ChunkedBytes {
 
 
 # =====================================================================
-#  v7.2.1: TIME RANGE + MULTI-SELECT CATEGORIES
+#  v7.3: TIME RANGE + MULTI-SELECT CATEGORIES
 # =====================================================================
 #  /api/events and /api/export accept:
 #    range=15m | 1h | today | yesterday | custom   (custom uses since / until)
@@ -1771,7 +1771,7 @@ function Format-RangeIso {
     return ([datetimeoffset]$Dto).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
 }
 
-# Returns $null when the request does not use v7.2.1 range / multi-category features.
+# Returns $null when the request does not use v7.3 range / multi-category features.
 # Otherwise: active, range, since, until (DateTimeOffset or $null), since_iso, until_iso,
 #            historical, files, date, multi, error
 function Resolve-EventRange {
@@ -1900,7 +1900,7 @@ function Send-EventsFast {
         $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
         $dates = [string[]]@(Get-LogDates)
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
-        # v7.2.1: time range and/or multi-select categories.
+        # v7.3: time range and/or multi-select categories.
         $rg = $null
         try { $rg = Resolve-EventRange $Query } catch { $rg = $null }
         if ($null -ne $rg) {
@@ -1911,7 +1911,7 @@ function Send-EventsFast {
             try {
                 $r = [SysWatchEngine66]::QueryEventsRange([string[]]$rg.files, $category, $q, $sev, $alertsOnly, $limit, $offset, [string]$rg.date, $today, $dates, $gen, [string]$rg.range, [string]$rg.since_iso, [string]$rg.until_iso, [bool]$rg.historical)
                 $sw.Stop()
-                try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.2.1' } catch { }
+                try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.3' } catch { }
                 try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
                 Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
                 return
@@ -1923,7 +1923,7 @@ function Send-EventsFast {
         try {
             $r = [SysWatchEngine66]::QueryEvents($file, $category, $q, $sev, $alertsOnly, $limit, $offset, $date, $today, $dates, $gen)
             $sw.Stop()
-            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.2.1' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.3' } catch { }
             try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
             Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
             return
@@ -2092,8 +2092,12 @@ function Get-LogSpanInfo {
     $pruneText += '.'
     $state = 'standby'
     if ($LoggerRunning) { $state = 'active' }
-    $rot = 'Automatic ' + $g.max_mb + ' MB safe rotation is ' + $state + ': logs older than ' + $g.retention_days +
-        ' days, or the oldest logs when the folder passes ' + $g.max_mb + ' MB, are removed. Today''s logs are never deleted.'
+    if ([int]$g.retention_days -le 0) {
+        $rot = 'Automatic ' + $g.max_mb + ' MB safe rotation is ' + $state + ': keep-days is off, so old days are removed only when the folder passes ' + $g.max_mb + ' MB. Today''s logs are never deleted.'
+    } else {
+        $rot = 'Automatic ' + $g.max_mb + ' MB safe rotation is ' + $state + ': logs outside the last ' + $g.retention_days +
+            ' days, or the oldest logs when the folder passes ' + $g.max_mb + ' MB, are removed. Today''s logs are never deleted.'
+    }
     $out = [ordered]@{
         logger_running      = $LoggerRunning
         oldest_timestamp    = $oldestTs
@@ -2147,7 +2151,7 @@ function Send-Export {
         $alertsOnly = ($alertsOnlyText -eq '1' -or $alertsOnlyText -eq 'true' -or $alertsOnlyText -eq 'yes')
         $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
-        # v7.2.1: time range and/or multi-select categories.
+        # v7.3: time range and/or multi-select categories.
         $rg = $null
         try { $rg = Resolve-EventRange $Query } catch { $rg = $null }
         if ($null -ne $rg -and $rg.error) {
@@ -2176,7 +2180,7 @@ function Send-Export {
             try { $Context.Response.Headers['X-SysWatch-Export-Rows'] = [string]$r.Rows } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Matched'] = [string]$r.Matched } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v7.2.1' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v7.3' } catch { }
             Send-ChunkedBytes $Context 200 $type ([byte[]]$r.Body)
             return
         }
@@ -2342,8 +2346,8 @@ function Get-StatusResponse {
             $resp['disk_guard']['rotation_status'] = $span.rotation_status
         }
     } catch { }
-    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v7.2.1' } else { 'powershell' })
-    # v7.2.1: plain-English log storage line for the dashboard.
+    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v7.3' } else { 'powershell' })
+    # v7.3: plain-English log storage line for the dashboard.
     try {
         $g = $resp['disk_guard']
         if ($g) {
@@ -2638,6 +2642,303 @@ function Stop-LoggerFromDashboard {
     return [ordered]@{ ok = $false; stopped = $false; error = 'The logger did not stop yet. Wait a few seconds and try again.' }
 }
 
+
+# =====================================================================
+#  v7.3: LOG STORAGE SETTINGS  (state\retention.json)
+# =====================================================================
+#  keep_days: 0 = off, otherwise 1..3650. max_mb: 50..2000 (default 250).
+#  Whichever limit is stricter wins. Today's active logs are never deleted.
+#  Only SysWatch's own dated files directly in its logs folder are eligible:
+#    syswatch-YYYY-MM-DD.jsonl, syswatch-YYYY-MM-DD.csv, syswatch-debug-YYYY-MM-DD.log
+
+function Get-RetentionFile { return (Join-Path $StatePath 'retention.json') }
+
+function Read-RetentionSettings {
+    $s = [ordered]@{ keep_days = 0; max_mb = 250; saved = $false }
+    try {
+        $f = Get-RetentionFile
+        if (Test-Path -LiteralPath $f -PathType Leaf) {
+            $d = [System.IO.File]::ReadAllText($f) | ConvertFrom-Json
+            $v = 0
+            if ($d -and $d.PSObject.Properties['keep_days'] -and [int]::TryParse([string]$d.keep_days, [ref]$v) -and $v -ge 0 -and $v -le 3650) { $s.keep_days = $v }
+            $v = 0
+            if ($d -and $d.PSObject.Properties['max_mb'] -and [int]::TryParse([string]$d.max_mb, [ref]$v) -and $v -ge 50 -and $v -le 2000) { $s.max_mb = $v }
+            $s.saved = $true
+        }
+    } catch { }
+    return $s
+}
+
+function Save-RetentionSettings {
+    param([int]$KeepDays, [int]$MaxMb)
+    if (-not (Test-Path -LiteralPath $StatePath -PathType Container)) { New-Item -ItemType Directory -Path $StatePath -Force | Out-Null }
+    $o = [ordered]@{ keep_days = $KeepDays; max_mb = $MaxMb; updated_at = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture) }
+    $tmp = (Get-RetentionFile) + '.tmp'
+    [System.IO.File]::WriteAllText($tmp, ((ConvertTo-Json -InputObject $o -Depth 3) + [char]10), $Utf8)
+    Move-Item -LiteralPath $tmp -Destination (Get-RetentionFile) -Force
+}
+
+function Get-RetentionKeepText {
+    param([int]$KeepDays)
+    if ($KeepDays -le 0) { return 'Keep-days is off: old days are removed only when the MB cap is passed.' }
+    return 'Keep the last ' + $KeepDays + ' day(s) of logs (today plus the ' + ($KeepDays - 1) + ' day(s) before it); older days are removed.'
+}
+
+# Resolve an optional test-only logs folder. Returns $null when not requested,
+# or an error string. Only a direct subfolder of <app>\_rettest is allowed.
+function Resolve-RetentionTestDir {
+    param([string]$Raw)
+    if (-not $Raw) { return $null }
+    if ($Raw -match '(^|[\\/])\.\.([\\/]|$)' -or $Raw -match '[\*\?"]' -or $Raw -match '(?i)onedrive') { return 'ERR:The test logs folder is not allowed.' }
+    $appRoot = $PSScriptRoot
+    $base = [System.IO.Path]::GetFullPath((Join-Path $appRoot '_rettest')).TrimEnd('\')
+    try {
+        $full = if ([System.IO.Path]::IsPathRooted($Raw)) { [System.IO.Path]::GetFullPath($Raw) } else { [System.IO.Path]::GetFullPath((Join-Path $appRoot $Raw)) }
+    } catch { return 'ERR:The test logs folder is not allowed.' }
+    $full = $full.TrimEnd('\')
+    if (-not $full.StartsWith($base + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return 'ERR:The test logs folder must be inside the _rettest sandbox.' }
+    if (-not (Test-Path -LiteralPath $full -PathType Container)) { return 'ERR:The test logs folder does not exist.' }
+    foreach ($p in @($base, $full)) {
+        $it = Get-Item -LiteralPath $p -Force
+        if (($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { return 'ERR:Linked folders are not allowed for the test logs folder.' }
+    }
+    return $full
+}
+
+function Get-RetentionLogFiles {
+    param([string]$Dir)
+    $list = New-Object System.Collections.ArrayList
+    if (-not $Dir -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return ,$list }
+    $rootFull = [System.IO.Path]::GetFullPath($Dir).TrimEnd('\')
+    foreach ($f in @(Get-ChildItem -LiteralPath $Dir -File -ErrorAction SilentlyContinue)) {
+        if (($f.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+        $m = [regex]::Match($f.Name, '^syswatch-(?:(\d{4}-\d{2}-\d{2})\.(?:jsonl|csv)|debug-(\d{4}-\d{2}-\d{2})\.log)$')
+        if (-not $m.Success) { continue }
+        $ds = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+        $d = [datetime]::MinValue
+        if (-not [datetime]::TryParseExact($ds, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$d)) { continue }
+        $parent = [System.IO.Path]::GetFullPath((Split-Path -Parent $f.FullName)).TrimEnd('\')
+        if (-not $parent.Equals($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+        [void]$list.Add([pscustomobject]@{ FullName = $f.FullName; Name = $f.Name; Date = $ds; Length = [long]$f.Length })
+    }
+    return ,$list
+}
+
+# Work out which files a setting would remove. Deletes nothing.
+function Get-RetentionPlan {
+    param([string]$Dir, [int]$KeepDays, [int]$MaxMb)
+    $today = (Get-Date).ToString('yyyy-MM-dd')
+    $files = @(Get-RetentionLogFiles $Dir | ForEach-Object { $_ } | Sort-Object -Property Date, Name)
+    $remove = New-Object System.Collections.ArrayList
+    $kept = New-Object System.Collections.ArrayList
+    if ($KeepDays -gt 0) {
+        $cutoff = (Get-Date).Date.AddDays(-($KeepDays - 1)).ToString('yyyy-MM-dd')
+        foreach ($f in $files) {
+            if ($f.Date -lt $cutoff -and $f.Date -ne $today) { $f | Add-Member -NotePropertyName Reason -NotePropertyValue ('older than the last ' + $KeepDays + ' day(s)') -Force; [void]$remove.Add($f) }
+            else { [void]$kept.Add($f) }
+        }
+    } else {
+        foreach ($f in $files) { [void]$kept.Add($f) }
+    }
+    $total = [long]0
+    foreach ($f in $kept) { $total += $f.Length }
+    $cap = [long]$MaxMb * 1MB
+    $still = New-Object System.Collections.ArrayList
+    foreach ($f in $kept) {
+        if ($total -gt $cap -and $f.Date -ne $today) {
+            $f | Add-Member -NotePropertyName Reason -NotePropertyValue ('over the ' + $MaxMb + ' MB cap') -Force
+            [void]$remove.Add($f)
+            $total -= $f.Length
+        } else { [void]$still.Add($f) }
+    }
+    return [ordered]@{ files = $files; remove = @($remove.ToArray()); kept = @($still.ToArray()); today = $today }
+}
+
+function Get-RetentionDaysSummary {
+    param($Plan)
+    $byDay = [ordered]@{}
+    foreach ($f in @($Plan.remove | Sort-Object Date, Name)) {
+        if (-not $byDay.Contains($f.Date)) { $byDay[$f.Date] = [ordered]@{ date = $f.Date; bytes = [long]0; files = @() } }
+        $byDay[$f.Date].bytes += $f.Length
+        $byDay[$f.Date].files += $f.Name
+    }
+    $days = @($byDay.Values | ForEach-Object { [ordered]@{ date = $_.date; mb = [math]::Round($_.bytes / 1MB, 2); files = @($_.files) } })
+    $bytes = [long]0
+    foreach ($f in @($Plan.remove)) { $bytes += $f.Length }
+    return [ordered]@{ days = $days; bytes = $bytes }
+}
+
+function Format-RetentionDay {
+    param([string]$Date)
+    try { return ([datetime]::ParseExact($Date, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)).ToString('MMM d', [System.Globalization.CultureInfo]::InvariantCulture) } catch { return $Date }
+}
+
+function Get-RetentionPreviewText {
+    param($Summary)
+    $n = @($Summary.days).Count
+    if ($n -eq 0) { return 'This would remove nothing. All kept days fit these settings.' }
+    $first = Format-RetentionDay $Summary.days[0].date
+    $last = Format-RetentionDay $Summary.days[$n - 1].date
+    $range = if ($n -eq 1) { $first } elseif ($first.Split(' ')[0] -eq $last.Split(' ')[0]) { $first + '-' + $last.Split(' ')[1] } else { $first + ' - ' + $last }
+    $mb = [math]::Round($Summary.bytes / 1MB, 1)
+    $word = if ($n -eq 1) { 'day' } else { 'days' }
+    return 'This would remove ' + $n + ' ' + $word + ' (' + $range + '), about ' + $mb + ' MB.'
+}
+
+function Invoke-RetentionCleanup {
+    param([string]$Dir, [int]$KeepDays, [int]$MaxMb)
+    $plan = Get-RetentionPlan -Dir $Dir -KeepDays $KeepDays -MaxMb $MaxMb
+    $rootFull = [System.IO.Path]::GetFullPath($Dir).TrimEnd('\')
+    $deleted = New-Object System.Collections.ArrayList
+    $bytes = [long]0
+    foreach ($f in @($plan.remove)) {
+        # Re-check right before deleting: strict name, directly in the folder, not today, not a link.
+        if ($f.Name -notmatch '^syswatch-(?:\d{4}-\d{2}-\d{2}\.(?:jsonl|csv)|debug-\d{4}-\d{2}-\d{2}\.log)$') { continue }
+        if ($f.Date -eq $plan.today) { continue }
+        $parent = [System.IO.Path]::GetFullPath((Split-Path -Parent $f.FullName)).TrimEnd('\')
+        if (-not $parent.Equals($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+        try {
+            $it = Get-Item -LiteralPath $f.FullName -Force -ErrorAction Stop
+            if (($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop
+            [void]$deleted.Add([ordered]@{ name = $f.Name; bytes = $f.Length; reason = $f.Reason })
+            $bytes += $f.Length
+        } catch { }
+    }
+    return [ordered]@{ deleted = @($deleted.ToArray()); deleted_count = $deleted.Count; deleted_bytes = $bytes }
+}
+
+function Get-StorageResponse {
+    $set = Read-RetentionSettings
+    $files = @(Get-RetentionLogFiles $LogPath | ForEach-Object { $_ })
+    $byDay = [ordered]@{}
+    $used = [long]0
+    foreach ($f in @($files | Sort-Object Date, Name)) {
+        $used += $f.Length
+        if (-not $byDay.Contains($f.Date)) { $byDay[$f.Date] = [long]0 }
+        $byDay[$f.Date] += $f.Length
+    }
+    $days = @($byDay.Keys | ForEach-Object { [ordered]@{ date = $_; label = (Format-RetentionDay $_); mb = [math]::Round($byDay[$_] / 1MB, 2) } })
+    $oldest = ''; $newest = ''
+    if ($days.Count -gt 0) { $oldest = $days[0].date; $newest = $days[$days.Count - 1].date }
+    $cap = [double]$set.max_mb
+    $pct = if ($cap -gt 0) { [math]::Round(100.0 * ($used / 1MB) / $cap, 1) } else { 0 }
+    # Rate: today's logs extrapolated to a full day once at least 1 hour has passed; otherwise the newest full day.
+    $now = Get-Date
+    $today = $now.ToString('yyyy-MM-dd')
+    $rate = 0.0
+    $rateFrom = ''
+    $elapsedH = ($now - $now.Date).TotalHours
+    if ($byDay.Contains($today) -and $elapsedH -ge 1) {
+        $rate = ($byDay[$today] / 1MB) * 24.0 / $elapsedH
+        $rateFrom = 'today so far'
+    } else {
+        $prev = @($byDay.Keys | Where-Object { $_ -ne $today })
+        if ($prev.Count -gt 0) { $rate = $byDay[$prev[$prev.Count - 1]] / 1MB; $rateFrom = 'the last full day' }
+    }
+    $est = ''
+    if ($rate -gt 0.01) {
+        $hold = $cap / $rate
+        $holdTxt = if ($hold -ge 10) { [string][math]::Round($hold, 0) } else { $hold.ToString('0.#', [System.Globalization.CultureInfo]::InvariantCulture) }
+        $est = "At today's rate (~" + [math]::Round($rate, 0) + ' MB/day, from ' + $rateFrom + '), ' + [int]$cap + ' MB holds about ' + $holdTxt + ' day(s).'
+        if ($set.keep_days -gt 0 -and $set.keep_days -lt $hold) { $est += ' The keep-days setting (' + $set.keep_days + ') removes older days sooner.' }
+    } else {
+        $est = 'Not enough log data yet to estimate how many days fit.'
+    }
+    $keepTxt = if ($set.keep_days -gt 0) { 'keeping the last ' + $set.keep_days + ' day(s)' } else { 'keep-days off' }
+    return [ordered]@{
+        ok = $true
+        version = $script:Version
+        used_mb = [math]::Round($used / 1MB, 2)
+        used_bytes = $used
+        max_mb = $set.max_mb
+        pct_used = $pct
+        days = $days
+        oldest_date = $oldest
+        newest_date = $newest
+        rate_mb_per_day = [math]::Round($rate, 1)
+        estimate = $est
+        headline = 'Log storage: ' + ([math]::Round($used / 1MB, 1)).ToString('0.#', [System.Globalization.CultureInfo]::InvariantCulture) + ' MB of ' + $set.max_mb + ' MB used (' + [math]::Round($pct, 0) + '%).'
+        retention = [ordered]@{
+            keep_days = $set.keep_days
+            max_mb = $set.max_mb
+            saved = $set.saved
+            keep_days_text = (Get-RetentionKeepText $set.keep_days)
+            max_mb_text = 'When all logs together pass ' + $set.max_mb + ' MB, the oldest days are removed first. Allowed: 50 to 2000 MB.'
+            rule_text = 'Whichever limit is stricter wins. Today''s active log is never deleted. Settings are saved in state\retention.json. (' + $keepTxt + ', cap ' + $set.max_mb + ' MB)'
+        }
+    }
+}
+
+function Invoke-RetentionChange {
+    param([string]$Body)
+    $req = $null
+    try { if ($Body -and $Body.Trim()) { $req = $Body | ConvertFrom-Json } } catch { $req = $null }
+    if ($null -eq $req) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Send a JSON body, for example {"op":"preview","keep_days":7,"max_mb":250}.' } } }
+    $op = ([string](Get-Prop $req 'op')).Trim().ToLowerInvariant()
+    if (@('preview', 'confirm', 'reset') -notcontains $op) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'Unknown op. Use preview, confirm or reset.' } } }
+
+    $dir = $LogPath
+    $testDir = $false
+    $rawTest = Get-Prop $req 'logs_dir'
+    if ($null -ne $rawTest -and [string]$rawTest -ne '') {
+        $rt = Resolve-RetentionTestDir ([string]$rawTest)
+        if (-not $rt -or $rt.StartsWith('ERR:')) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = $(if ($rt) { $rt.Substring(4) } else { 'The test logs folder is not allowed.' }) } } }
+        $dir = $rt
+        $testDir = $true
+    }
+
+    $cur = Read-RetentionSettings
+    if ($op -eq 'reset') {
+        $keep = 0; $max = 250
+    } else {
+        $keep = [int]$cur.keep_days; $max = [int]$cur.max_mb
+        $pk = Get-Prop $req 'keep_days'
+        if ($null -ne $pk) {
+            $ks = ([string]$pk).Trim().ToLowerInvariant()
+            if ($ks -eq 'off' -or $ks -eq '0' -or $ks -eq '') { $keep = 0 }
+            else {
+                $v = 0
+                if ($pk -is [bool] -or -not [int]::TryParse($ks, [ref]$v) -or $v -lt 1 -or $v -gt 3650) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'keep_days must be "off" or a whole number from 1 to 3650.' } } }
+                $keep = $v
+            }
+        }
+        $pm = Get-Prop $req 'max_mb'
+        if ($null -ne $pm) {
+            $v = 0
+            if ($pm -is [bool] -or -not [int]::TryParse(([string]$pm).Trim(), [ref]$v) -or $v -lt 50 -or $v -gt 2000) { return [ordered]@{ code = 400; body = [ordered]@{ ok = $false; error = 'max_mb must be a whole number from 50 to 2000.' } } }
+            $max = $v
+        }
+    }
+
+    $plan = Get-RetentionPlan -Dir $dir -KeepDays $keep -MaxMb $max
+    $sum = Get-RetentionDaysSummary $plan
+    $settings = [ordered]@{ keep_days = $keep; max_mb = $max; keep_days_text = (Get-RetentionKeepText $keep) }
+    if ($op -eq 'preview') {
+        return [ordered]@{ code = 200; body = [ordered]@{
+            ok = $true; op = 'preview'; settings = $settings; test_folder = $testDir
+            would_remove_days = @($sum.days); would_remove_day_count = @($sum.days).Count
+            would_remove_files = @($plan.remove | ForEach-Object { $_.Name })
+            would_remove_mb = [math]::Round($sum.bytes / 1MB, 2)
+            message = (Get-RetentionPreviewText $sum)
+            note = 'Preview only: nothing was saved or deleted.'
+        } }
+    }
+    # confirm / reset: save (real settings only) and clean up.
+    if (-not $testDir) {
+        try { Save-RetentionSettings -KeepDays $keep -MaxMb $max } catch { return [ordered]@{ code = 500; body = [ordered]@{ ok = $false; error = ('Could not save the retention settings: ' + $_.Exception.Message) } } }
+    }
+    $res = Invoke-RetentionCleanup -Dir $dir -KeepDays $keep -MaxMb $max
+    $msg = if ($res.deleted_count -eq 0) { 'Settings saved. Nothing needed to be removed.' } else { 'Settings saved. Removed ' + $res.deleted_count + ' old log file(s), freeing ' + [math]::Round($res.deleted_bytes / 1MB, 2) + " MB. Today's logs were not touched." }
+    if ($testDir) { $msg = $msg -replace '^Settings saved\. ', 'Test folder: settings were not saved. ' }
+    return [ordered]@{ code = 200; body = [ordered]@{
+        ok = $true; op = $op; settings = $settings; test_folder = $testDir
+        deleted = @($res.deleted); deleted_count = $res.deleted_count; deleted_mb = [math]::Round($res.deleted_bytes / 1MB, 2)
+        message = $msg
+        storage = $(if ($testDir) { $null } else { Get-StorageResponse })
+    } }
+}
+
 # ---------------- Disk-Space Guard ----------------
 function Get-GuardSettings {
     $days = 14
@@ -2657,6 +2958,10 @@ function Get-GuardSettings {
     }
     if ($RetentionDays -gt 0) { $days = $RetentionDays }
     if ($MaxLogSizeMB -gt 0) { $max = $MaxLogSizeMB }
+    # v7.3: the saved Log Storage Settings win. keep_days 0 = off (no age limit).
+    $rs = Read-RetentionSettings
+    $days = [int]$rs.keep_days
+    $max = [int]$rs.max_mb
     return [ordered]@{ days = $days; max = $max; last_count = $lastCount; last_bytes = $lastBytes }
 }
 
@@ -2711,11 +3016,11 @@ function Invoke-LogRetention {
     param([string]$Reason = 'dashboard')
     $set = Get-GuardSettings
     $today = (Get-Date).ToString('yyyy-MM-dd')
-    $cutoff = (Get-Date).Date.AddDays(-$set.days).ToString('yyyy-MM-dd')
+    $cutoff = $(if ([int]$set.days -gt 0) { (Get-Date).Date.AddDays(-([int]$set.days - 1)).ToString('yyyy-MM-dd') } else { '0000-00-00' })
     $deleted = New-Object System.Collections.ArrayList
     $deletedBytes = [long]0
     $before = [long]0
-    $files = Get-SysWatchLogFiles $LogPath
+    $files = Get-RetentionLogFiles $LogPath
     foreach ($f in $files) { $before += $f.Length }
     $sorted = @($files | Sort-Object -Property Date, Name)
     $kept = New-Object System.Collections.ArrayList
@@ -2773,7 +3078,7 @@ function Invoke-LogRetention {
     }
 }
 
-# v7.2.1: Alert Episodes Timeline engine (compiled once).
+# v7.3: Alert Episodes Timeline engine (compiled once).
 $script:EpisodesReady = $false
 try {
     if (-not ('SysWatchEpisodes72' -as [type])) {
@@ -2785,7 +3090,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Diagnostics;
 
-// v7.2.1: Alert Episodes Timeline. Groups THRESHOLD/NORMAL alerts, SPIKE alerts and
+// v7.3: Alert Episodes Timeline. Groups THRESHOLD/NORMAL alerts, SPIKE alerts and
 // legacy [SYS] resource warnings into episodes. Read-only scan of the JSONL logs.
 public static class SysWatchEpisodes72 {
     class Ev {
@@ -2925,7 +3230,7 @@ public static class SysWatchEpisodes72 {
         sel.Sort(delegate(Ep x, Ep y) { return y.Start.CompareTo(x.Start); });
 
         StringBuilder sb = new StringBuilder();
-        sb.Append("{\"ok\":true,\"version\":\"").Append(Esc(version)).Append("\",\"engine\":\"csharp-v7.2.1\",\"range\":\"").Append(Esc(range ?? "")).Append("\"");
+        sb.Append("{\"ok\":true,\"version\":\"").Append(Esc(version)).Append("\",\"engine\":\"csharp-v7.3\",\"range\":\"").Append(Esc(range ?? "")).Append("\"");
         sb.Append(",\"since\":\"").Append(Esc(sinceIso ?? "")).Append("\",\"until\":\"").Append(Esc(untilIso ?? "")).Append("\"");
         int ongoing = 0, thr = 0, spk = 0, leg = 0;
         Ep longest = null; double longestSec = -1;
@@ -4299,7 +4604,7 @@ function Send-SessionBundle {
     $sw.Stop()
     try { $Context.Response.Headers['X-SysWatch-Session-Events'] = [string]$r.SessionEvents } catch { }
     try { $Context.Response.Headers['X-SysWatch-Session-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v7.2.1' } catch { }
+    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v7.3' } catch { }
     if ($format -eq 'jsonl') {
         try { $Context.Response.Headers['Content-Disposition'] = 'attachment; filename="syswatch-session-' + $stamp + '.jsonl"' } catch { }
         Send-ChunkedBytes $Context 200 'application/x-ndjson; charset=utf-8' ($Utf8.GetBytes([string]$r.SessionJsonl))
@@ -4552,7 +4857,7 @@ function New-DailyDigest {
     $r = [SysWatchEngine66]::DailyDigest([string[]]$files, [datetimeoffset]$now, $script:Version, $storageText, $storageJson)
     $json = [string]$r.DigestJson
     $txt = [string]$r.DigestText
-    # v7.2.1: add an Alert Episodes section (count, longest, top summaries) for the last 24 hours.
+    # v7.3: add an Alert Episodes section (count, longest, top summaries) for the last 24 hours.
     try {
         if ($script:EpisodesReady) {
             $epNow = [datetimeoffset]$now
@@ -4582,7 +4887,7 @@ function New-DailyDigest {
     return [ordered]@{ json = $json; total_ms = [math]::Round($sw.Elapsed.TotalMilliseconds, 1); engine_ms = [long]$r.DigestMs }
 }
 
-# v7.2.1: Alert Episodes Timeline.
+# v7.3: Alert Episodes Timeline.
 function Get-EpisodesJson {
     param($Range)
     $now = [datetimeoffset](Get-Date)
@@ -4689,7 +4994,7 @@ function Send-DailyDigest {
 }
 
 # =====================================================================
-#  v7.2.1: SAVED VIEWS  (state\saved-views.json)
+#  v7.3: SAVED VIEWS  (state\saved-views.json)
 # =====================================================================
 #  GET  /api/saved-views   list saved views (seeds 3 starter views if the file is missing)
 #  POST /api/saved-views   op = add | rename | delete   (localhost dashboard only,
@@ -4942,7 +5247,7 @@ function Invoke-SavedViewsChange {
 }
 
 # =====================================================================
-#  v7.2.1: THRESHOLD SETTINGS API  (state\thresholds.json)
+#  v7.3: THRESHOLD SETTINGS API  (state\thresholds.json)
 # =====================================================================
 #  GET  /api/thresholds   current thresholds + defaults + latest readings
 #  POST /api/thresholds   op = set | reset   (localhost dashboard only,
@@ -5158,7 +5463,7 @@ function Handle-Request {
     $path = $req.Url.AbsolutePath
     if ($req.HttpMethod -eq 'POST') {
         # v6 control endpoints (localhost dashboard only).
-        $control = @('/api/logger/start', '/api/logger/stop', '/api/logs/prune', '/api/watch-rules', '/api/watched-folders', '/api/daily-digest', '/api/saved-views', '/api/thresholds')
+        $control = @('/api/logger/start', '/api/logger/stop', '/api/logs/prune', '/api/watch-rules', '/api/watched-folders', '/api/daily-digest', '/api/saved-views', '/api/thresholds', '/api/retention')
         if ($control -notcontains $path) {
             Send-Text $Context 405 'POST is only supported for the logger and cleanup buttons.'
             return
@@ -5185,15 +5490,22 @@ function Handle-Request {
             $wf = Invoke-WatchedFoldersChange $bodyText
             Send-Json $Context ([int]$wf.code) $wf.body
             return
+        } elseif ($path -eq '/api/retention') {
+            # v7.3: preview / confirm / reset the log storage settings.
+            $bodyText = ''
+            try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
+            $rt = Invoke-RetentionChange $bodyText
+            Send-Json $Context ([int]$rt.code) $rt.body
+            return
         } elseif ($path -eq '/api/thresholds') {
-            # v7.2.1: set / reset the resource alert thresholds.
+            # v7.3: set / reset the resource alert thresholds.
             $bodyText = ''
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $th = Invoke-ThresholdsChange $bodyText
             Send-Json $Context ([int]$th.code) $th.body
             return
         } elseif ($path -eq '/api/saved-views') {
-            # v7.2.1: add / rename / delete a saved view.
+            # v7.3: add / rename / delete a saved view.
             $bodyText = ''
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $sv = Invoke-SavedViewsChange $bodyText
@@ -5269,6 +5581,10 @@ function Handle-Request {
     }
     if ($path -eq '/api/daily-digest') {
         Send-DailyDigest $Context $false
+        return
+    }
+    if ($path -eq '/api/storage') {
+        Send-Json $Context 200 (Get-StorageResponse)
         return
     }
     if ($path -eq '/api/status') {
