@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SysWatch v7.3 live web dashboard server (localhost only).
+    SysWatch v7.4 live web dashboard server (localhost only).
 
 .DESCRIPTION
     Serves the beginner-friendly SysWatch dashboard at
@@ -61,7 +61,7 @@ param(
     [int]$MaxLogSizeMB = 0
 )
 
-$script:Version = 'v7.3'
+$script:Version = 'v7.4'
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
@@ -177,6 +177,7 @@ function Get-FilteredDay {
     if ($category -eq 'DEVICE' -or $category -eq 'DEVICES') { $category = 'DEV' }
     if ($category -eq 'SERVICE' -or $category -eq 'SERVICES') { $category = 'SVC' }
     if ($category -eq 'POWER' -or $category -eq 'LOGON') { $category = 'PWR' }
+    if ($category -eq 'ERRORS' -or $category -eq 'ERROR' -or $category -eq 'CRASH') { $category = 'ERR' }
     if ($category -eq 'PROCESS' -or $category -eq 'PROCESSES') { $category = 'PROC' }
     if ($category -eq 'NETWORK') { $category = 'NET' }
     if ($category -eq 'FILES') { $category = 'FILE' }
@@ -375,6 +376,7 @@ public class SysWatchEngine66 {
         if (c == "SERVICE" || c == "SERVICES") return "SVC";
         if (c == "DEV" || c == "DEVICE" || c == "DEVICES") return "DEV";
         if (c == "PWR" || c == "POWER" || c == "LOGON") return "PWR";
+        if (c == "ERR" || c == "ERROR" || c == "ERRORS" || c == "CRASH") return "ERR";
         if (c == "EVENTS") return "EVT";
         if (c == "REGISTRY") return "REG";
         if (c == "SYSTEM") return "SYS";
@@ -547,7 +549,7 @@ public class SysWatchEngine66 {
                 }
             }
         }
-        long cAll = 0, cFile = 0, cProc = 0, cNet = 0, cSvc = 0, cReg = 0, cEvt = 0, cSys = 0, cDev = 0, cPwr = 0, cAlerts = 0, cCrit = 0;
+        long cAll = 0, cFile = 0, cProc = 0, cNet = 0, cSvc = 0, cReg = 0, cEvt = 0, cSys = 0, cDev = 0, cPwr = 0, cErr = 0, cAlerts = 0, cCrit = 0;
         List<string> matched = new List<string>();
         if (File.Exists(file)) {
             using (StreamReader sr = OpenShared(file)) {
@@ -569,6 +571,7 @@ public class SysWatchEngine66 {
                     else if (c == "SYS") { cSys++; cAlerts++; }
                     else if (c == "DEV") cDev++;
                     else if (c == "PWR") cPwr++;
+                    else if (c == "ERR") cErr++;
                     if (alertsOnly && c != "REG" && c != "EVT" && c != "SYS") continue;
                     if (cat == "ALERTS") {
                         if (c != "REG" && c != "EVT" && c != "SYS") continue;
@@ -625,10 +628,11 @@ public class SysWatchEngine66 {
         sb.Append(",\"SYS\":").Append(cSys);
         sb.Append(",\"DEV\":").Append(cDev);
         sb.Append(",\"PWR\":").Append(cPwr);
+        sb.Append(",\"ERR\":").Append(cErr);
         sb.Append(",\"ALERTS\":").Append(cAlerts);
         sb.Append("},");
         sb.Append("\"critical_count\":").Append(cCrit).Append(',');
-        sb.Append("\"engine\":\"csharp-v7.3\",");
+        sb.Append("\"engine\":\"csharp-v7.4\",");
         sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
         sb.Append("\"events\":[");
         for (int k = 0; k < take; k++) {
@@ -655,6 +659,7 @@ public class SysWatchEngine66 {
         long[] bDev = new long[minutes];
         long[] bSvc = new long[minutes];
         long[] bPwr = new long[minutes];
+        long[] bErr = new long[minutes];
         long[] bTotal = new long[minutes];
         if (File.Exists(file)) {
             byte[] data;
@@ -701,10 +706,11 @@ public class SysWatchEngine66 {
                 else if (c == "DEV") bDev[b]++;
                 else if (c == "SVC") bSvc[b]++;
                 else if (c == "PWR") bPwr[b]++;
+                else if (c == "ERR") bErr[b]++;
                 else if (!isAlert) bOther[b]++;
             }
         }
-        long tProc = 0, tNet = 0, tFile = 0, tAlerts = 0, tOther = 0, tDev = 0, tSvc = 0, tPwr = 0, tAll = 0;
+        long tProc = 0, tNet = 0, tFile = 0, tAlerts = 0, tOther = 0, tDev = 0, tSvc = 0, tPwr = 0, tErr = 0, tAll = 0;
         long peakCount = 0; string peakLabel = "";
         StringBuilder sb = new StringBuilder(2048);
         sb.Append("{\"window_minutes\":").Append(minutes).Append(",\"buckets\":[");
@@ -712,7 +718,7 @@ public class SysWatchEngine66 {
             DateTimeOffset bs = startWin.AddMinutes(b);
             DateTimeOffset be = bs.AddMinutes(1);
             string lbl = bs.ToString("HH:mm", CultureInfo.InvariantCulture);
-            tProc += bProc[b]; tNet += bNet[b]; tFile += bFile[b]; tAlerts += bAlerts[b]; tOther += bOther[b]; tDev += bDev[b]; tSvc += bSvc[b]; tPwr += bPwr[b]; tAll += bTotal[b];
+            tProc += bProc[b]; tNet += bNet[b]; tFile += bFile[b]; tAlerts += bAlerts[b]; tOther += bOther[b]; tDev += bDev[b]; tSvc += bSvc[b]; tPwr += bPwr[b]; tErr += bErr[b]; tAll += bTotal[b];
             if (bTotal[b] > peakCount) { peakCount = bTotal[b]; peakLabel = lbl; }
             if (b > 0) sb.Append(',');
             sb.Append("{\"label\":\"").Append(lbl).Append("\",");
@@ -725,6 +731,7 @@ public class SysWatchEngine66 {
             sb.Append(",\"dev\":").Append(bDev[b]);
             sb.Append(",\"svc\":").Append(bSvc[b]);
             sb.Append(",\"pwr\":").Append(bPwr[b]);
+            sb.Append(",\"err\":").Append(bErr[b]);
             sb.Append(",\"other\":").Append(bOther[b]);
             sb.Append(",\"total\":").Append(bTotal[b]).Append('}');
         }
@@ -736,10 +743,10 @@ public class SysWatchEngine66 {
                 (peakLabel.Length > 0 ? ". Busiest minute: " + peakLabel + " (" + peakCount + " events)." : ".");
         }
         sb.Append("],\"totals\":{\"proc\":").Append(tProc).Append(",\"net\":").Append(tNet).Append(",\"file\":").Append(tFile);
-        sb.Append(",\"alerts\":").Append(tAlerts).Append(",\"dev\":").Append(tDev).Append(",\"svc\":").Append(tSvc).Append(",\"pwr\":").Append(tPwr).Append(",\"other\":").Append(tOther).Append(",\"total\":").Append(tAll).Append("},");
+        sb.Append(",\"alerts\":").Append(tAlerts).Append(",\"dev\":").Append(tDev).Append(",\"svc\":").Append(tSvc).Append(",\"pwr\":").Append(tPwr).Append(",\"err\":").Append(tErr).Append(",\"other\":").Append(tOther).Append(",\"total\":").Append(tAll).Append("},");
         sb.Append("\"peak_minute\":\"").Append(peakLabel).Append("\",\"peak_count\":").Append(peakCount).Append(',');
         sb.Append("\"summary\":\"").Append(JsonEsc(summary)).Append("\",");
-        sb.Append("\"engine\":\"csharp-v7.3\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
+        sb.Append("\"engine\":\"csharp-v7.4\",\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\"}");
         r.Body = new UTF8Encoding(false).GetBytes(sb.ToString());
         return r;
     }
@@ -1094,7 +1101,7 @@ public class SysWatchEngine66 {
         SysWatchEngine66 r = new SysWatchEngine66();
         DateTimeOffset from = now.AddHours(-24);
         Dictionary<string, long> cats = new Dictionary<string, long>();
-        string[] catOrder = new string[] { "PROC", "NET", "FILE", "DEV", "SVC", "PWR", "EVT", "REG", "SYS" };
+        string[] catOrder = new string[] { "PROC", "NET", "FILE", "DEV", "SVC", "PWR", "ERR", "EVT", "REG", "SYS" };
         foreach (string c0 in catOrder) cats[c0] = 0;
         Dictionary<string, long> procStarted = new Dictionary<string, long>();
         Dictionary<string, long> procAll = new Dictionary<string, long>();
@@ -1106,6 +1113,9 @@ public class SysWatchEngine66 {
         long fCreated = 0, fModified = 0, fDeleted = 0, fRenamed = 0;
         long dConn = 0, dDisc = 0, sStarted = 0, sStopped = 0, alerts = 0, pwr = 0;
         Dictionary<string, long> pwrKinds = new Dictionary<string, long>();
+        long errCount = 0;
+        Dictionary<string, long> errOffenders = new Dictionary<string, long>();
+        List<string> errList = new List<string>();
         List<string> recentAlerts = new List<string>();
         List<string> recentAlertJson = new List<string>();
         List<string> pwrList = new List<string>();
@@ -1169,6 +1179,18 @@ public class SysWatchEngine66 {
                             if (act == "CONNECTED") dConn++; else if (act == "DISCONNECTED") dDisc++;
                         } else if (c == "SVC") {
                             if (act == "STARTED") sStarted++; else if (act == "STOPPED") sStopped++;
+                        } else if (c == "ERR") {
+                            errCount++;
+                            string off = f[4];
+                            int cut = off.IndexOf("  [", StringComparison.Ordinal);
+                            if (cut > 0) off = off.Substring(0, cut);
+                            if (off.Length > 110) off = off.Substring(0, 110);
+                            if (off.Length == 0) off = f[2];
+                            Bump(errOffenders, off);
+                            string pe = f[5];
+                            if (pe.Length > 220) pe = pe.Substring(0, 220) + "...";
+                            errList.Add(f[0] + "  " + pe);
+                            if (errList.Count > 6) errList.RemoveAt(0);
                         } else if (c == "PWR") {
                             pwr++;
                             Bump(pwrKinds, act);
@@ -1219,11 +1241,13 @@ public class SysWatchEngine66 {
             o.Append("No sleep, wake, sign-in or power events were recorded. ");
         }
         o.Append(alerts == 0 ? "There were no alerts." : ("There were " + alerts + " alert(s) (warnings, errors or startup changes)."));
+        if (errCount == 0) o.Append(" No Windows errors or crashes were recorded in the Errors stream.");
+        else o.Append(" There were " + errCount + " Windows error or crash event(s) in the Errors stream.");
         string overview = o.ToString();
 
         string gen = now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
         StringBuilder j = new StringBuilder(8192);
-        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v7.3\",");
+        j.Append("{\"ok\":true,\"version\":\"").Append(JsonEsc(version ?? "")).Append("\",\"engine\":\"csharp-v7.4\",");
         j.Append("\"generated_at\":\"").Append(gen).Append("\",");
         j.Append("\"window_start\":\"").Append(from.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)).Append("\",");
         j.Append("\"window_end\":\"").Append(gen).Append("\",");
@@ -1251,6 +1275,9 @@ public class SysWatchEngine66 {
         j.Append("\"recent_alerts\":[");
         for (int i = recentAlertJson.Count - 1, k = 0; i >= 0; i--, k++) { if (k > 0) j.Append(','); j.Append(recentAlertJson[i]); }
         j.Append("],");
+        j.Append("\"errors\":{\"count\":").Append(errCount).Append(",\"top\":"); AppendTopJson(j, TopN(errOffenders, 5)); j.Append(",\"recent\":[");
+        for (int i = errList.Count - 1, k = 0; i >= 0; i--, k++) { if (k > 0) j.Append(','); j.Append('"').Append(JsonEsc(errList[i])).Append('"'); }
+        j.Append("]},");
         j.Append("\"power_events\":[");
         for (int i = pwrList.Count - 1, k = 0; i >= 0; i--, k++) { if (k > 0) j.Append(','); j.Append('"').Append(JsonEsc(pwrList[i])).Append('"'); }
         j.Append("],");
@@ -1284,6 +1311,10 @@ public class SysWatchEngine66 {
         t.Append(nl).Append("Recent alerts (newest first)").Append(nl);
         if (recentAlerts.Count == 0) t.Append("  none").Append(nl);
         for (int i = recentAlerts.Count - 1; i >= 0; i--) t.Append("  ").Append(recentAlerts[i]).Append(nl);
+        t.Append(nl).Append("Errors and crashes (newest first)").Append(nl);
+        t.Append("  count: ").Append(errCount).Append(nl);
+        foreach (KeyValuePair<string, long> kv in TopN(errOffenders, 5)) t.Append("  ").Append(kv.Value.ToString().PadLeft(7)).Append("  ").Append(kv.Key).Append(nl);
+        for (int i = errList.Count - 1; i >= 0; i--) t.Append("  ").Append(errList[i]).Append(nl);
         t.Append(nl).Append("Power, sleep and sign-in events (newest first)").Append(nl);
         if (pwrList.Count == 0) t.Append("  none").Append(nl);
         for (int i = pwrList.Count - 1; i >= 0; i--) t.Append("  ").Append(pwrList[i]).Append(nl);
@@ -1294,7 +1325,7 @@ public class SysWatchEngine66 {
         return r;
     }
 
-    // ---------------- v7.3: time range + multi-select categories ----------------
+    // ---------------- v7.4: time range + multi-select categories ----------------
     public string RangeError = "";
 
     static string ReadAllShared(string file) {
@@ -1338,12 +1369,12 @@ public class SysWatchEngine66 {
     class ScanResult {
         public List<string> Matched = new List<string>();
         public List<string[]> Fields = new List<string[]>();
-        public long cAll, cFile, cProc, cNet, cSvc, cReg, cEvt, cSys, cDev, cPwr, cAlerts, cCrit;
+        public long cAll, cFile, cProc, cNet, cSvc, cReg, cEvt, cSys, cDev, cPwr, cErr, cAlerts, cCrit;
         public string Oldest = "", Newest = "";
         public long MatchedTotal = 0;
     }
 
-    // v7.3: byte-level helpers so a 150 MB daily log (360k lines) is scanned without
+    // v7.4: byte-level helpers so a 150 MB daily log (360k lines) is scanned without
     // creating a string per line. Only the rows that are returned are decoded.
     static readonly byte[] KTimestamp = Encoding.ASCII.GetBytes("\"timestamp\":\"");
     static readonly byte[] KCategory = Encoding.ASCII.GetBytes("\"category\":\"");
@@ -1506,6 +1537,7 @@ public class SysWatchEngine66 {
                 else if (c == "SYS") { s.cSys++; s.cAlerts++; }
                 else if (c == "DEV") s.cDev++;
                 else if (c == "PWR") s.cPwr++;
+                else if (c == "ERR") s.cErr++;
                 if (alertsOnly && c != "REG" && c != "EVT" && c != "SYS") continue;
                 if (!CategoryMatches(cats, c)) continue;
                 if (sevSet != null && !sevSet.Contains(sv)) continue;
@@ -1550,7 +1582,7 @@ public class SysWatchEngine66 {
         return q;
     }
 
-    // v7.3: /api/events with time range and/or multi-select categories.
+    // v7.4: /api/events with time range and/or multi-select categories.
     public static SysWatchEngine66 QueryEventsRange(string[] files, string category, string query, string severity, bool alertsOnly,
             int limit, int offset, string date, string today, string[] dates, string generatedAt,
             string rangeName, string sinceIso, string untilIso, bool historical) {
@@ -1634,10 +1666,11 @@ public class SysWatchEngine66 {
         sb.Append(",\"SYS\":").Append(s.cSys);
         sb.Append(",\"DEV\":").Append(s.cDev);
         sb.Append(",\"PWR\":").Append(s.cPwr);
+        sb.Append(",\"ERR\":").Append(s.cErr);
         sb.Append(",\"ALERTS\":").Append(s.cAlerts);
         sb.Append("},");
         sb.Append("\"critical_count\":").Append(s.cCrit).Append(',');
-        sb.Append("\"engine\":\"csharp-v7.3\",");
+        sb.Append("\"engine\":\"csharp-v7.4\",");
         sb.Append("\"generated_at\":\"").Append(JsonEsc(generatedAt ?? "")).Append("\",");
         sb.Append("\"events\":[");
         for (int k = 0; k < take; k++) {
@@ -1649,7 +1682,7 @@ public class SysWatchEngine66 {
         return r;
     }
 
-    // v7.3: /api/export with time range and/or multi-select categories. Newest first.
+    // v7.4: /api/export with time range and/or multi-select categories. Newest first.
     public static SysWatchEngine66 BuildRange(string[] files, string format, string category, string query, bool alertsOnly, int limit,
             string date, string version, string generatedAt, string rangeName, string sinceIso, string untilIso) {
         SysWatchEngine66 r = new SysWatchEngine66();
@@ -1739,7 +1772,7 @@ function Send-ChunkedBytes {
 
 
 # =====================================================================
-#  v7.3: TIME RANGE + MULTI-SELECT CATEGORIES
+#  v7.4: TIME RANGE + MULTI-SELECT CATEGORIES
 # =====================================================================
 #  /api/events and /api/export accept:
 #    range=15m | 1h | today | yesterday | custom   (custom uses since / until)
@@ -1771,7 +1804,7 @@ function Format-RangeIso {
     return ([datetimeoffset]$Dto).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
 }
 
-# Returns $null when the request does not use v7.3 range / multi-category features.
+# Returns $null when the request does not use v7.4 range / multi-category features.
 # Otherwise: active, range, since, until (DateTimeOffset or $null), since_iso, until_iso,
 #            historical, files, date, multi, error
 function Resolve-EventRange {
@@ -1900,7 +1933,7 @@ function Send-EventsFast {
         $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
         $dates = [string[]]@(Get-LogDates)
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
-        # v7.3: time range and/or multi-select categories.
+        # v7.4: time range and/or multi-select categories.
         $rg = $null
         try { $rg = Resolve-EventRange $Query } catch { $rg = $null }
         if ($null -ne $rg) {
@@ -1911,7 +1944,7 @@ function Send-EventsFast {
             try {
                 $r = [SysWatchEngine66]::QueryEventsRange([string[]]$rg.files, $category, $q, $sev, $alertsOnly, $limit, $offset, [string]$rg.date, $today, $dates, $gen, [string]$rg.range, [string]$rg.since_iso, [string]$rg.until_iso, [bool]$rg.historical)
                 $sw.Stop()
-                try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.3' } catch { }
+                try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.4' } catch { }
                 try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
                 Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
                 return
@@ -1923,7 +1956,7 @@ function Send-EventsFast {
         try {
             $r = [SysWatchEngine66]::QueryEvents($file, $category, $q, $sev, $alertsOnly, $limit, $offset, $date, $today, $dates, $gen)
             $sw.Stop()
-            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.3' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Events-Engine'] = 'csharp-v7.4' } catch { }
             try { $Context.Response.Headers['X-SysWatch-Events-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
             Send-Response $Context 200 'application/json; charset=utf-8' ([byte[]]$r.Body)
             return
@@ -2151,7 +2184,7 @@ function Send-Export {
         $alertsOnly = ($alertsOnlyText -eq '1' -or $alertsOnlyText -eq 'true' -or $alertsOnlyText -eq 'yes')
         $file = Join-Path $LogPath ('syswatch-' + $date + '.jsonl')
         $gen = ([datetimeoffset](Get-Date)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [System.Globalization.CultureInfo]::InvariantCulture)
-        # v7.3: time range and/or multi-select categories.
+        # v7.4: time range and/or multi-select categories.
         $rg = $null
         try { $rg = Resolve-EventRange $Query } catch { $rg = $null }
         if ($null -ne $rg -and $rg.error) {
@@ -2180,7 +2213,7 @@ function Send-Export {
             try { $Context.Response.Headers['X-SysWatch-Export-Rows'] = [string]$r.Rows } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Matched'] = [string]$r.Matched } catch { }
             try { $Context.Response.Headers['X-SysWatch-Export-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v7.3' } catch { }
+            try { $Context.Response.Headers['X-SysWatch-Export-Engine'] = 'csharp-v7.4' } catch { }
             Send-ChunkedBytes $Context 200 $type ([byte[]]$r.Body)
             return
         }
@@ -2346,8 +2379,8 @@ function Get-StatusResponse {
             $resp['disk_guard']['rotation_status'] = $span.rotation_status
         }
     } catch { }
-    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v7.3' } else { 'powershell' })
-    # v7.3: plain-English log storage line for the dashboard.
+    $resp['export_engine'] = $(if ($script:ExportScanReady) { 'csharp-v7.4' } else { 'powershell' })
+    # v7.4: plain-English log storage line for the dashboard.
     try {
         $g = $resp['disk_guard']
         if ($g) {
@@ -2644,7 +2677,7 @@ function Stop-LoggerFromDashboard {
 
 
 # =====================================================================
-#  v7.3: LOG STORAGE SETTINGS  (state\retention.json)
+#  v7.4: LOG STORAGE SETTINGS  (state\retention.json)
 # =====================================================================
 #  keep_days: 0 = off, otherwise 1..3650. max_mb: 50..2000 (default 250).
 #  Whichever limit is stricter wins. Today's active logs are never deleted.
@@ -2958,7 +2991,7 @@ function Get-GuardSettings {
     }
     if ($RetentionDays -gt 0) { $days = $RetentionDays }
     if ($MaxLogSizeMB -gt 0) { $max = $MaxLogSizeMB }
-    # v7.3: the saved Log Storage Settings win. keep_days 0 = off (no age limit).
+    # v7.4: the saved Log Storage Settings win. keep_days 0 = off (no age limit).
     $rs = Read-RetentionSettings
     $days = [int]$rs.keep_days
     $max = [int]$rs.max_mb
@@ -3078,7 +3111,7 @@ function Invoke-LogRetention {
     }
 }
 
-# v7.3: Alert Episodes Timeline engine (compiled once).
+# v7.4: Alert Episodes Timeline engine (compiled once).
 $script:EpisodesReady = $false
 try {
     if (-not ('SysWatchEpisodes72' -as [type])) {
@@ -3090,13 +3123,13 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Diagnostics;
 
-// v7.3: Alert Episodes Timeline. Groups THRESHOLD/NORMAL alerts, SPIKE alerts and
+// v7.4: Alert Episodes Timeline. Groups THRESHOLD/NORMAL alerts, SPIKE alerts and
 // legacy [SYS] resource warnings into episodes. Read-only scan of the JSONL logs.
 public static class SysWatchEpisodes72 {
     class Ev {
         public DateTimeOffset T;
         public string Ts, Cat, Act, Detail, Line;
-        public int Kind; // 0 threshold, 1 normal, 2 spike, 3 legacy sys
+        public int Kind; // 0 threshold, 1 normal, 2 spike, 3 legacy sys, 4 windows error
         public string Key, Metric;
     }
     class Ep {
@@ -3114,6 +3147,7 @@ public static class SysWatchEpisodes72 {
 
     static readonly byte[] PAct = Encoding.ASCII.GetBytes("\"action\":\"");
     static readonly byte[] PSys = Encoding.ASCII.GetBytes("\"category\":\"SYS\"");
+    static readonly byte[] PErr = Encoding.ASCII.GetBytes("\"category\":\"ERR\"");
     static readonly byte[] AThr = Encoding.ASCII.GetBytes("THRESHOLD\"");
     static readonly byte[] ANor = Encoding.ASCII.GetBytes("NORMAL\"");
     static readonly byte[] ASpk = Encoding.ASCII.GetBytes("SPIKE\"");
@@ -3139,6 +3173,7 @@ public static class SysWatchEpisodes72 {
         Dictionary<string, Ep> open = new Dictionary<string, Ep>();
         Dictionary<string, Ep> lastSpike = new Dictionary<string, Ep>();
         Dictionary<string, Ep> lastLegacy = new Dictionary<string, Ep>();
+        Dictionary<string, Ep> lastErr = new Dictionary<string, Ep>();
         foreach (Ev e in evs) {
             if (e.Kind == 0) {
                 Ep ep;
@@ -3194,6 +3229,21 @@ public static class SysWatchEpisodes72 {
                 double v = SpikeCount(e.Detail);
                 if (!double.IsNaN(v) && (double.IsNaN(ep.Peak) || v > ep.Peak)) { ep.Peak = v; ep.PeakAt = e.T; ep.PeakUnit = "count"; }
                 AddSpikeProgram(ep, e.Detail);
+            } else if (e.Kind == 4) {
+                Ep ep;
+                if (lastErr.TryGetValue(e.Key, out ep) && (e.T - ep.Last).TotalSeconds <= 1800) {
+                    ep.Last = e.T; ep.End = e.T;
+                } else {
+                    ep = new Ep();
+                    ep.Kind = "error"; ep.Key = e.Key; ep.Metric = e.Metric;
+                    ep.Start = e.T; ep.End = e.T; ep.Last = e.T; ep.HasEnd = true;
+                    ep.Label = e.Metric;
+                    lastErr[e.Key] = ep;
+                    all.Add(ep);
+                }
+                ep.Alerts++;
+                ep.Events.Add(e);
+                if (e.Act != "REPEAT" && !ep.Programs.Contains(e.Metric) && ep.Programs.Count < 3) ep.Programs.Add(e.Metric);
             } else if (e.Kind == 3) {
                 Ep ep;
                 if (lastLegacy.TryGetValue(e.Key, out ep) && (e.T - ep.Last).TotalSeconds <= 900) {
@@ -3230,19 +3280,19 @@ public static class SysWatchEpisodes72 {
         sel.Sort(delegate(Ep x, Ep y) { return y.Start.CompareTo(x.Start); });
 
         StringBuilder sb = new StringBuilder();
-        sb.Append("{\"ok\":true,\"version\":\"").Append(Esc(version)).Append("\",\"engine\":\"csharp-v7.3\",\"range\":\"").Append(Esc(range ?? "")).Append("\"");
+        sb.Append("{\"ok\":true,\"version\":\"").Append(Esc(version)).Append("\",\"engine\":\"csharp-v7.4\",\"range\":\"").Append(Esc(range ?? "")).Append("\"");
         sb.Append(",\"since\":\"").Append(Esc(sinceIso ?? "")).Append("\",\"until\":\"").Append(Esc(untilIso ?? "")).Append("\"");
-        int ongoing = 0, thr = 0, spk = 0, leg = 0;
+        int ongoing = 0, thr = 0, spk = 0, leg = 0, errc = 0;
         Ep longest = null; double longestSec = -1;
         foreach (Ep ep in sel) {
             if (ep.Ongoing) ongoing++;
-            if (ep.Kind == "threshold") thr++; else if (ep.Kind == "spike") spk++; else leg++;
+            if (ep.Kind == "threshold") thr++; else if (ep.Kind == "spike") spk++; else if (ep.Kind == "error") errc++; else leg++;
             double d = Duration(ep, now);
             if (ep.Kind == "threshold" && d > longestSec) { longestSec = d; longest = ep; }
         }
         if (longest == null) foreach (Ep ep in sel) { double d = Duration(ep, now); if (d > longestSec) { longestSec = d; longest = ep; } }
         sb.Append(",\"count\":").Append(sel.Count).Append(",\"ongoing\":").Append(ongoing);
-        sb.Append(",\"threshold_episodes\":").Append(thr).Append(",\"spike_episodes\":").Append(spk).Append(",\"legacy_episodes\":").Append(leg);
+        sb.Append(",\"threshold_episodes\":").Append(thr).Append(",\"spike_episodes\":").Append(spk).Append(",\"legacy_episodes\":").Append(leg).Append(",\"error_episodes\":").Append(errc);
         sb.Append(",\"longest\":").Append(longest == null ? "null" : Obj(longest, now, false));
         sb.Append(",\"episodes\":[");
         for (int i = 0; i < sel.Count; i++) { if (i > 0) sb.Append(','); sb.Append(Obj(sel[i], now, true)); }
@@ -3312,6 +3362,13 @@ public static class SysWatchEpisodes72 {
             if (ep.End.ToString("h:mm tt", CultureInfo.InvariantCulture) != ep.Start.ToString("h:mm tt", CultureInfo.InvariantCulture) && dur >= 60)
                 at = "from " + ep.Start.ToString("h:mm tt", CultureInfo.InvariantCulture) + " to " + ep.End.ToString("h:mm tt", CultureInfo.InvariantCulture);
             return "Spike: " + ep.Label + " " + at + " - " + n + " " + when + pk + ".";
+        }
+        if (ep.Kind == "error") {
+            string times = ep.Alerts > 1 ? ep.Alerts + " times" : "once";
+            string at = "at " + ep.Start.ToString("h:mm tt", CultureInfo.InvariantCulture);
+            if (ep.Alerts > 1 && ep.End.ToString("h:mm tt", CultureInfo.InvariantCulture) != ep.Start.ToString("h:mm tt", CultureInfo.InvariantCulture))
+                at = "from " + ep.Start.ToString("h:mm tt", CultureInfo.InvariantCulture) + " to " + ep.End.ToString("h:mm tt", CultureInfo.InvariantCulture);
+            return ep.Label + " happened " + times + " " + at + " " + when + ".";
         }
         return "Legacy resource warning (" + ep.Metric + ") " + when + (ep.Alerts > 1 ? ", " + ep.Alerts + " times" : "") + peak + ".";
     }
@@ -3462,7 +3519,7 @@ public static class SysWatchEpisodes72 {
     static void Scan(byte[] b, List<Ev> outEvs) {
         int lineStart = 0;
         int i = 0;
-        int found = 0; // 1 thr, 2 nor, 3 spk, 4 sys
+        int found = 0; // 1 thr, 2 nor, 3 spk, 4 sys, 5 err
         while (i <= b.Length) {
             if (i == b.Length || b[i] == 10) {
                 if (found != 0 && i > lineStart) {
@@ -3483,6 +3540,7 @@ public static class SysWatchEpisodes72 {
                     else if (Match(b, k, b.Length, ANor)) found = 2;
                     else if (Match(b, k, b.Length, ASpk)) found = 3;
                 } else if (Match(b, i, b.Length, PSys)) found = 4;
+                else if (Match(b, i, b.Length, PErr)) found = 5;
             }
             i++;
         }
@@ -3522,6 +3580,7 @@ public static class SysWatchEpisodes72 {
         else if (e.Cat == "EVT" && e.Act == "NORMAL") e.Kind = 1;
         else if (e.Cat == "EVT" && e.Act == "SPIKE") e.Kind = 2;
         else if (e.Cat == "SYS") e.Kind = 3;
+        else if (e.Cat == "ERR") e.Kind = 4;
         else return null;
         string d = e.Detail;
         if (e.Kind == 0 || e.Kind == 1) {
@@ -3539,6 +3598,16 @@ public static class SysWatchEpisodes72 {
             string m, key;
             SpikeKey(d, out key, out m);
             e.Key = key; e.Metric = m;
+        } else if (e.Kind == 4) {
+            string g = Field(line, "err_group");
+            if (g.Length == 0) g = Field(line, "err_source") + ":" + Field(line, "event_id");
+            if (g.Length == 0) g = "err";
+            e.Key = g;
+            string lab = Field(line, "err_label");
+            string pn = Field(line, "process_name");
+            if (g.StartsWith("app:", StringComparison.Ordinal) && pn.Length > 0) e.Metric = pn;
+            else if (lab.Length > 0) e.Metric = lab + " (" + Field(line, "err_source") + " " + Field(line, "event_id") + ")";
+            else e.Metric = "Windows error";
         } else {
             if (!(e.Act.StartsWith("CPU", StringComparison.Ordinal) || e.Act.StartsWith("RAM", StringComparison.Ordinal) || e.Act.StartsWith("DISK", StringComparison.Ordinal) || e.Act.StartsWith("GPU", StringComparison.Ordinal))) return null;
             e.Metric = e.Act; e.Key = "sys:" + e.Act;
@@ -4604,7 +4673,7 @@ function Send-SessionBundle {
     $sw.Stop()
     try { $Context.Response.Headers['X-SysWatch-Session-Events'] = [string]$r.SessionEvents } catch { }
     try { $Context.Response.Headers['X-SysWatch-Session-Ms'] = [string][math]::Round($sw.Elapsed.TotalMilliseconds, 0) } catch { }
-    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v7.3' } catch { }
+    try { $Context.Response.Headers['X-SysWatch-Session-Engine'] = 'csharp-v7.4' } catch { }
     if ($format -eq 'jsonl') {
         try { $Context.Response.Headers['Content-Disposition'] = 'attachment; filename="syswatch-session-' + $stamp + '.jsonl"' } catch { }
         Send-ChunkedBytes $Context 200 'application/x-ndjson; charset=utf-8' ($Utf8.GetBytes([string]$r.SessionJsonl))
@@ -4857,7 +4926,7 @@ function New-DailyDigest {
     $r = [SysWatchEngine66]::DailyDigest([string[]]$files, [datetimeoffset]$now, $script:Version, $storageText, $storageJson)
     $json = [string]$r.DigestJson
     $txt = [string]$r.DigestText
-    # v7.3: add an Alert Episodes section (count, longest, top summaries) for the last 24 hours.
+    # v7.4: add an Alert Episodes section (count, longest, top summaries) for the last 24 hours.
     try {
         if ($script:EpisodesReady) {
             $epNow = [datetimeoffset]$now
@@ -4887,7 +4956,7 @@ function New-DailyDigest {
     return [ordered]@{ json = $json; total_ms = [math]::Round($sw.Elapsed.TotalMilliseconds, 1); engine_ms = [long]$r.DigestMs }
 }
 
-# v7.3: Alert Episodes Timeline.
+# v7.4: Alert Episodes Timeline.
 function Get-EpisodesJson {
     param($Range)
     $now = [datetimeoffset](Get-Date)
@@ -4994,7 +5063,7 @@ function Send-DailyDigest {
 }
 
 # =====================================================================
-#  v7.3: SAVED VIEWS  (state\saved-views.json)
+#  v7.4: SAVED VIEWS  (state\saved-views.json)
 # =====================================================================
 #  GET  /api/saved-views   list saved views (seeds 3 starter views if the file is missing)
 #  POST /api/saved-views   op = add | rename | delete   (localhost dashboard only,
@@ -5162,9 +5231,10 @@ function ConvertTo-SavedViewCategories {
         if ($cc -eq 'DEVICE' -or $cc -eq 'DEVICES') { $cc = 'DEV' }
         if ($cc -eq 'SERVICE' -or $cc -eq 'SERVICES') { $cc = 'SVC' }
         if ($cc -eq 'POWER') { $cc = 'PWR' }
+        if ($cc -eq 'ERRORS' -or $cc -eq 'ERROR') { $cc = 'ERR' }
         if ($cc -eq 'PROCESS') { $cc = 'PROC' }
         if ($cc -eq 'NETWORK') { $cc = 'NET' }
-        if (@('PROC', 'NET', 'FILE', 'DEV', 'SVC', 'PWR', 'ALERTS', 'SYS', 'REG', 'EVT') -notcontains $cc) { continue }
+        if (@('PROC', 'NET', 'FILE', 'DEV', 'SVC', 'PWR', 'ERR', 'ALERTS', 'SYS', 'REG', 'EVT') -notcontains $cc) { continue }
         if ($list -notcontains $cc) { $list += $cc }
     }
     return @($list)
@@ -5247,7 +5317,7 @@ function Invoke-SavedViewsChange {
 }
 
 # =====================================================================
-#  v7.3: THRESHOLD SETTINGS API  (state\thresholds.json)
+#  v7.4: THRESHOLD SETTINGS API  (state\thresholds.json)
 # =====================================================================
 #  GET  /api/thresholds   current thresholds + defaults + latest readings
 #  POST /api/thresholds   op = set | reset   (localhost dashboard only,
@@ -5491,21 +5561,21 @@ function Handle-Request {
             Send-Json $Context ([int]$wf.code) $wf.body
             return
         } elseif ($path -eq '/api/retention') {
-            # v7.3: preview / confirm / reset the log storage settings.
+            # v7.4: preview / confirm / reset the log storage settings.
             $bodyText = ''
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $rt = Invoke-RetentionChange $bodyText
             Send-Json $Context ([int]$rt.code) $rt.body
             return
         } elseif ($path -eq '/api/thresholds') {
-            # v7.3: set / reset the resource alert thresholds.
+            # v7.4: set / reset the resource alert thresholds.
             $bodyText = ''
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $th = Invoke-ThresholdsChange $bodyText
             Send-Json $Context ([int]$th.code) $th.body
             return
         } elseif ($path -eq '/api/saved-views') {
-            # v7.3: add / rename / delete a saved view.
+            # v7.4: add / rename / delete a saved view.
             $bodyText = ''
             try { $bodyText = Read-RequestBody $req } catch { $bodyText = '' }
             $sv = Invoke-SavedViewsChange $bodyText

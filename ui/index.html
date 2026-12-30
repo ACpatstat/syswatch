@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SysWatch v7.3 - Live Log Dashboard</title>
+<title>SysWatch v7.4 - Live Log Dashboard</title>
 <style>
   :root {
     --bg: #0b0f14; --panel: #111821; --panel2: #16202b; --line: #22303f;
@@ -203,7 +203,7 @@
   button.mbadge.crit { border-color: #7a2a2e; color: #ff7b7b; background: #3b1416; }
   button.mbadge.na { color: var(--muted); }
   button.bundle { border-color: #3b5b8a; color: #93c5fd; font-weight: bold; }
-  /* ---- v7.3: prominent quick-filter pills + live feed search ---- */
+  /* ---- v7.4: prominent quick-filter pills + live feed search ---- */
   .quickfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .quickfilters .qlabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
   .quickpill { border-radius: 999px; padding: 9px 20px; font-weight: bold; font-size: 15px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
@@ -213,7 +213,7 @@
   .quickpill[data-quick="ALERTS"] { color: var(--crit); }
   .quickpill[data-quick="DEV"] { color: var(--dev); }
   .quickpill[data-quick="SVC"] { color: var(--svc); }
-  /* ---- v7.3: Devices stream + Record Session ---- */
+  /* ---- v7.4: Devices stream + Record Session ---- */
   .cat[data-cat="DEV"] { color: var(--dev); }
   .b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
   .badge.b-DEV { color: var(--dev); border-color: #115e59; background: #0b2422; }
@@ -230,7 +230,7 @@
   .quickpill.active { background: #14302a; color: #ffffff; outline: 3px solid var(--accent); border-color: var(--accent); }
   #quickSearch { flex: 1 1 260px; min-width: 180px; font-size: 15px; padding: 9px 12px; }
   button.quickclear { padding: 8px 14px; font-weight: bold; }
-  /* ---- v7.3: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
+  /* ---- v7.4: Storage & SSD Mode badge, Export Filtered, Event Inspector ---- */
   .ssdbadge {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
     font-size: 12px; background: #0e2618; color: #c9f5dc; border: 1px solid #1f7a55; white-space: nowrap;
@@ -239,7 +239,7 @@
   .ssdbadge .ssdmode { color: var(--accent); font-weight: bold; }
   .ssdbadge.warn { background: #2a2408; border-color: #6b5a12; }
   .ssdbadge.high { background: #2e1012; border-color: #7a2a2e; }
-  /* ---- v7.3: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
+  /* ---- v7.4: Last 5 Minutes summary bar + Storage & SSD Mode popover ---- */
   .recent5 { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; }
   .recent5 .rlabel { font-weight: bold; color: var(--accent); font-size: 14px; white-space: nowrap; }
   .recent5 .ritem { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
@@ -297,7 +297,7 @@
   details.iraw pre { white-space: pre-wrap; word-break: break-all; color: #c3d1dd; font-size: 12px; margin: 8px 0 2px; }
   .inspector-nav { color: var(--muted); font-size: 12px; margin-top: 12px; }
 
-  /* ---- v7.3: Live Watch Rules + Pause Feed / Jump to Latest ---- */
+  /* ---- v7.4: Live Watch Rules + Pause Feed / Jump to Latest ---- */
   .liverules { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
   .liverules h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
   .lrtemplates { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
@@ -325,7 +325,7 @@
   .rtag.hit { background: #4a3608; color: #ffe9b0; border-color: #a8841c; }
   .rreason { color: #ffd27a; font-size: 12px; margin-top: 2px; }
 
-  /* ---- v7.3: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
+  /* ---- v7.4: Top Resource Hogs + Last 10 Minutes Live Timeline ---- */
   .v66grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; margin: 0 0 14px; }
   .v66card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .v66head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
@@ -359,8 +359,12 @@
   .tl10-leg:hover { border-color: var(--accent); color: #ffffff; }
   .tl10-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
-  /* ---- v7.3: Watched Folders, Power events, Daily Log Digest ---- */
+  /* ---- v7.4: Watched Folders, Power events, Daily Log Digest ---- */
   .quickpill[data-quick="PWR"] { color: #fbbf24; }
+  .quickpill[data-quick="ERR"] { color: #fb7185; }
+  .cat[data-cat="ERR"] { color: #fb7185; }
+  .b-ERR, .badge.b-ERR { color: #fb7185; border-color: #7f1d1d; background: #2a0d12; }
+  .tl10-seg.err { background: #fb7185; }
   .cat[data-cat="PWR"] { color: #fbbf24; }
   .b-PWR, .badge.b-PWR { color: #fbbf24; border-color: #78590f; background: #2a2108; }
   .tl10-seg.pwr { background: #fbbf24; }
@@ -385,7 +389,7 @@
   .ddcats { display: flex; flex-wrap: wrap; gap: 6px; }
   .ddcat { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; background: var(--panel2); }
   .ddstorage { margin-top: 10px; color: var(--muted); font-size: 13px; }
-  /* ---- v7.3: Time Range picker, multi-select categories, Saved Views, SPIKE badge ---- */
+  /* ---- v7.4: Time Range picker, multi-select categories, Saved Views, SPIKE badge ---- */
   .trbar, .svpanel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
   .trpill, .msp { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: #d6e2ec; cursor: pointer; }
   .trpill.active, .msp.active { border-color: var(--accent); background: #0f2f3b; color: #7fe3ff; font-weight: bold; }
@@ -409,7 +413,7 @@
   .spiketag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: bold; color: #1a1200; background: #fbbf24; }
   tr.evrow.spike td { background: rgba(251, 191, 36, .10); }
   tr.evrow.spike td:first-child { box-shadow: inset 4px 0 0 #fbbf24; }
-  /* ---- v7.3: Threshold Alerts settings panel, THRESHOLD/NORMAL badges, Log storage line ---- */
+  /* ---- v7.4: Threshold Alerts settings panel, THRESHOLD/NORMAL badges, Log storage line ---- */
   .thpanel { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
   .thhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .thgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 8px; }
@@ -432,7 +436,7 @@
   tr.evrow.thresh td { background: rgba(255, 123, 123, .10); }
   tr.evrow.thresh td:first-child { box-shadow: inset 4px 0 0 #ff7b7b; }
   tr.evrow.normal td:first-child { box-shadow: inset 4px 0 0 #4ade80; }
-  /* v7.3: Alert Episodes Timeline */
+  /* v7.4: Alert Episodes Timeline */
   .eppanel { margin: 10px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 10px 12px; }
   .eppanel > summary { cursor: pointer; font-weight: bold; font-size: 15px; }
   .eppanel > .note { margin: 6px 0 0; color: #c3d0dc; }
@@ -454,7 +458,7 @@
   .epdetail { margin: 8px 0 0; padding: 8px 8px 2px 22px; border-top: 1px solid var(--line); }
   .epdetail li { cursor: pointer; margin: 0 0 6px; padding: 4px 6px; border-radius: 4px; line-height: 1.45; color: #e6eef5; }
   .epdetail li:hover { background: #17293a; text-decoration: underline; }
-  /* v7.3: Log Storage Settings card */
+  /* v7.4: Log Storage Settings card */
   .stcard { margin: 8px 0 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); color: #d6e2ec; font-size: 13px; }
   .sthead { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
   .sthead b { font-size: 14px; color: #e6eef5; }
@@ -483,7 +487,7 @@
 <body>
 <header>
   <div>
-    <h1><span>&gt;_</span> SysWatch v7.3 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
+    <h1><span>&gt;_</span> SysWatch v7.4 <span style="color:var(--muted);font-weight:normal">- Live Log Dashboard</span></h1>
     <div class="sub">Everything happening on your computer, logged automatically and explained in plain English. Local only (127.0.0.1).</div>
   </div>
   <div class="controls">
@@ -545,6 +549,7 @@
         <button type="button" class="tl10-leg" data-tlcat="DEV"><span class="tl10-dot" style="background:var(--dev)"></span>Devices (<span id="tl10TotDev">0</span>)</button>
         <button type="button" class="tl10-leg" data-tlcat="SVC"><span class="tl10-dot" style="background:var(--svc)"></span>Services (<span id="tl10TotSvc">0</span>)</button>
         <button type="button" class="tl10-leg" data-tlcat="PWR"><span class="tl10-dot" style="background:#fbbf24"></span>Power (<span id="tl10TotPwr">0</span>)</button>
+        <button type="button" class="tl10-leg" data-tlcat="ERR"><span class="tl10-dot" style="background:#fb7185"></span>Errors (<span id="tl10TotErr">0</span>)</button>
         <button type="button" class="tl10-leg" data-tlcat="ALERTS"><span class="tl10-dot" style="background:var(--crit)"></span>Alerts (<span id="tl10TotAlerts">0</span>)</button>
       </div>
     </div>
@@ -687,6 +692,7 @@
       <div><h3>Top 5 network apps</h3><ol id="ddTopNet" class="ddlist"></ol></div>
       <div><h3>Recent alerts</h3><ul id="ddAlerts" class="ddlist"></ul></div>
     </div>
+    <div class="dderrors" id="ddErrors"></div>
     <div class="ddepisodes" id="ddEpisodes"></div>
     <div class="ddstorage" id="ddStorage"></div>
   </details>
@@ -700,6 +706,7 @@
     <button type="button" class="quickpill" data-quick="DEV" title="Show only USB and device plug / unplug events">Devices</button>
     <button type="button" class="quickpill" data-quick="SVC" title="Show only Windows service starts, stops and status changes">Services</button>
     <button type="button" class="quickpill" data-quick="PWR" title="Show only power, sleep, wake, sign-in and lock events">Power</button>
+    <button type="button" class="quickpill" data-quick="ERR" title="Show only Windows errors, crashes and hangs, explained in plain English">Errors</button>
     <button type="button" class="quickpill" data-quick="ALERTS" title="Show only critical alerts">Alerts</button>
     <input id="quickSearch" type="search" placeholder="Search the live feed (app, file, keyword)..." autocomplete="off" aria-label="Search the live feed">
     <button type="button" class="quickclear" id="quickClear" title="Clear the search box">Clear</button>
@@ -734,6 +741,7 @@
     <button type="button" class="msp" data-ms="DEV" title="USB and device plug / unplug">DEV</button>
     <button type="button" class="msp" data-ms="SVC" title="Windows services">SVC</button>
     <button type="button" class="msp" data-ms="PWR" title="Power, sleep, wake, sign-in">PWR</button>
+    <button type="button" class="msp" data-ms="ERR" title="Windows errors and crashes">ERR</button>
     <button type="button" class="msp" data-ms="ALERTS" title="Alerts (including SPIKE alerts)">ALERTS</button>
     <button type="button" class="quickclear" id="msClear" title="Clear the multi-select event types">Clear types</button>
     <span class="trstate" id="trState"></span>
@@ -840,6 +848,7 @@
     <button class="cat" data-cat="EVT">EVT</button>
     <button class="cat" data-cat="DEV" title="USB and device plug / unplug events">DEV</button>
     <button class="cat" data-cat="PWR" title="Power, sleep, wake, sign-in and lock events">PWR</button>
+    <button class="cat" data-cat="ERR" title="Windows errors, crashes and hangs">ERR</button>
     <button class="cat" data-cat="SYS" title="Legacy SysWatch resource warnings from older versions. These are also included in ALERTS ONLY.">SYS (legacy)</button>
     <button class="cat needs" data-cat="NEEDS" title="Show only items that may need a look: critical alerts, warnings, CPU/RAM/GPU/disk spikes, Windows errors, repeated errors and Watchlist matches">NEEDS ATTENTION <span class="badgecount" id="needsCount">0</span></button>
     <button class="cat" data-cat="ALERTS">ALERTS ONLY</button>
@@ -906,7 +915,7 @@
     <p style="color:var(--muted)">Severity: <b style="color:var(--crit)">critical / error</b> = look soon, <b style="color:var(--warn)">warning</b> = worth a glance, <b>notice</b> = mildly interesting, <b>info</b> = normal activity. Most events are normal. SysWatch only watches and records; it never changes your computer.</p>
   </details>
 
-  <footer>SysWatch v7.3 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
+  <footer>SysWatch v7.4 dashboard &middot; served by viewer.ps1 on this computer only (127.0.0.1) &middot; logs are kept in the logs folder as syswatch-YYYY-MM-DD.jsonl (CSV is created on demand with Export CSV) &middot; old logs are cleaned up automatically by the Disk-Space Guard</footer>
 </main>
 <div id="inspectorBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
 <aside id="eventInspector" class="inspector" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle" aria-hidden="true">
@@ -938,7 +947,7 @@
 <script>
 (function () {
   var state = { category: 'ALL', q: '', date: '', paused: false, followToday: true, debug: false };
-  // v7.3: time range + multi-select event types.
+  // v7.4: time range + multi-select event types.
   var tr = { range: 'live', since: '', until: '', multi: [], historical: false, force: false, lastHistAt: 0 };
   var lastData = null;        // last /api/events response
   var lastDayAll = null;      // whole selected day (for watchlist counts), { date, events }
@@ -1163,7 +1172,7 @@
     if (!data._keep) lastData = data;
     var events = data._keep ? (data.events || []) : viewEvents(data);
     if (!Array.isArray(events)) events = [events];
-    // v7.3: while the feed is paused, keep the visible rows (and inspector rows) frozen.
+    // v7.4: while the feed is paused, keep the visible rows (and inspector rows) frozen.
     var fkey = state.category + '|' + state.q + '|' + state.date + '|' + tr.range + '|' + tr.since + '|' + tr.until + '|' + tr.multi.join(',');
     var skipFeed = feedPaused && !feedForceRender && fkey === feedFrozenFilter && currentEvents.length > 0;
     if (skipFeed) {
@@ -1329,7 +1338,7 @@
     });
   }
 
-  // v7.3: query string for the active time range + multi-select types (empty when live + no multi).
+  // v7.4: query string for the active time range + multi-select types (empty when live + no multi).
   function rangeParams() {
     var p = '';
     if (tr.range && tr.range !== 'live') {
@@ -1366,7 +1375,7 @@
     var rp = rangeParams();
     params += rp;
     if (!rp && !state.followToday && state.date) params += '&date=' + encodeURIComponent(state.date);
-    // v7.3: when the range is in the past, do not keep re-reading it every 1.5 s (live append paused).
+    // v7.4: when the range is in the past, do not keep re-reading it every 1.5 s (live append paused).
     var hist = rangeIsHistorical();
     var skipEvents = hist && !tr.force && lastData && (Date.now() - tr.lastHistAt) < 30000;
     tr.force = false;
@@ -1431,7 +1440,7 @@
     var wasPaused = state.paused; state.paused = false; load(); state.paused = wasPaused;
     if (state.debug && wasPaused) { state.paused = false; loadDebug(); state.paused = true; }
   });
-  // v7.3: clicking a row opens the Event Inspector (see below).
+  // v7.4: clicking a row opens the Event Inspector (see below).
 
   $('pauseBtn').addEventListener('click', function () {
     state.paused = !state.paused;
@@ -1442,7 +1451,7 @@
   });
 
 
-  // ---------- v7.3: quick-filter pills + live feed search ----------
+  // ---------- v7.4: quick-filter pills + live feed search ----------
   function syncQuickFilters() {
     Array.prototype.forEach.call(document.querySelectorAll('.quickpill'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-quick') === state.category);
@@ -1779,7 +1788,7 @@
   });
 
 
-  // ---------- v7.3: Plain-English Event Inspector ----------
+  // ---------- v7.4: Plain-English Event Inspector ----------
   var inspectorKey = '';        // event key of the row shown in the drawer
   var inspectorEvent = null;    // the event object shown in the drawer
   var inspectorReturnFocus = null;
@@ -1859,6 +1868,7 @@
     if (cat === 'SVC') return 'Service';
     if (cat === 'DEV') return 'Device';
     if (cat === 'PWR') return 'Power / sign-in';
+    if (cat === 'ERR') return 'Windows error';
     if (cat === 'SYS') return 'Alert';
     return cat || 'Event';
   }
@@ -1915,6 +1925,10 @@
         (act === 'DISCONNECTED' ? 'The device was unplugged, turned off, or stopped responding.' : (act === 'STATUS' ? 'The device stayed plugged in but its status changed.' : 'The device was plugged in or turned on.')) +
         ' Device type: ' + dk + '.' + (e.device_class || p.devClass ? ' Windows device class: ' + (e.device_class || p.devClass) + '.' : '');
       watch = 'Worth a look if a device you are using (monitor, headset, drive, controller) keeps disconnecting.';
+    } else if (cat === 'ERR') {
+      if (!summary) summary = String(e.plain_english || e.detail || 'Windows recorded an error or crash.');
+      context = 'This comes from the Windows Application or System log. SysWatch explains crashes, hangs, disk errors, driver errors and service crashes in plain English.';
+      watch = e.what_to_try ? ('What to try: ' + String(e.what_to_try)) : 'What to try: If the same error repeats, update the app or driver named in the details.';
     } else if (cat === 'PWR') {
       if (!summary) summary = String(e.plain_english || e.detail || 'A power, sleep or sign-in event happened.');
       context = 'This is a power, sleep, wake or Windows sign-in event (' + act + '). It tells you when the PC slept, woke up, changed power source, started, shut down, or when someone signed in, signed out, locked or unlocked Windows.';
@@ -1957,6 +1971,18 @@
       else if (p.process) rows.push(['Owning process', p.process + (p.pid ? ' (PID ' + p.pid + ')' : '')]);
       if (e.local_endpoint) rows.push(['Local endpoint', String(e.local_endpoint)]);
       if (e.remote_endpoint) rows.push(['Remote endpoint', String(e.remote_endpoint)]);
+    }
+    if (cat === 'ERR') {
+      if (e.err_label) rows.push(['What happened', String(e.err_label)]);
+      if (e.err_source) rows.push(['Windows source', String(e.err_source)]);
+      if (e.event_id) rows.push(['Windows event ID', String(e.event_id)]);
+      if (e.log_name) rows.push(['Windows log', String(e.log_name)]);
+      if (e.process_name) rows.push(['App or service', String(e.process_name)]);
+      if (e.pid) rows.push(['PID', String(e.pid)]);
+      if (e.proc_link) rows.push(['Program link', String(e.proc_link)]);
+      if (e.what_to_try) rows.push(['What to try', String(e.what_to_try)]);
+      if (e.suppressed) rows.push(['Grouped repeats', String(e.suppressed)]);
+      if (e.raw_message) rows.push(['Raw Windows message', String(e.raw_message)]);
     }
     if (cat === 'PWR') {
       rows.push(['Power event', act]);
@@ -2074,7 +2100,7 @@
     } else { fallback(); }
   });
 
-  // ---------- v7.3: Export Filtered (active quick filter + search) ----------
+  // ---------- v7.4: Export Filtered (active quick filter + search) ----------
   function filteredLabel() {
     var names = { ALL: 'All', PROC: 'Process', NET: 'Network', FILE: 'File', ALERTS: 'Alerts' };
     var c = state.category || 'ALL';
@@ -2130,7 +2156,7 @@
   $('exportFilteredCsv').addEventListener('click', function () { exportFiltered('csv'); });
   $('exportFilteredJsonl').addEventListener('click', function () { exportFiltered('jsonl'); });
 
-  // ---------- v7.3: Storage & SSD Mode header badge ----------
+  // ---------- v7.4: Storage & SSD Mode header badge ----------
   function renderSsdBadge(s) {
     var el = $('ssdBadge');
     if (!el || !s) return;
@@ -2154,7 +2180,7 @@
       (ssd.status_interval_sec ? '; status.json is updated about every ' + ssd.status_interval_sec + ' seconds' : '') + '.';
   }
 
-  // ---------- v7.3: Last 5 Minutes live activity summary ----------
+  // ---------- v7.4: Last 5 Minutes live activity summary ----------
   function renderRecent5(s) {
     var r = s && s.recent_5min;
     if (!r) return;
@@ -2167,7 +2193,7 @@
     if (t) t.textContent = r.sentence || '';
   }
 
-  // ---------- v7.3: Storage & SSD Mode clickable popover ----------
+  // ---------- v7.4: Storage & SSD Mode clickable popover ----------
   var lastStatusForPop = null;
   function ctTime(ts) {
     if (!ts) return 'none yet';
@@ -2219,7 +2245,7 @@
   }
 
 
-  // ---------- v7.3: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
+  // ---------- v7.4: Live Watch Rules (saved in state\watch-rules.json by viewer.ps1) ----------
   var liveRules = [];
   var lrLoadedAt = 0;
   var lrTypeNames = { process: 'App / Process starts', folder: 'Watched folder changes', host: 'Outbound host connects' };
@@ -2346,7 +2372,7 @@
   lrHelp();
   loadLiveRules(true);
 
-  // ---------- v7.3: Pause Feed / Resume + Jump to Latest ----------
+  // ---------- v7.4: Pause Feed / Resume + Jump to Latest ----------
   var feedPaused = false;
   var feedForceRender = false;
   var feedShownKeys = {};
@@ -2400,7 +2426,7 @@
     }
   }, { passive: true });
 
-  // ---- v7.3: Top Resource Hogs + Last 10 Minutes Live Timeline ----
+  // ---- v7.4: Top Resource Hogs + Last 10 Minutes Live Timeline ----
   var lastTopHogsAt = 0;
   var lastTimelineAt = 0;
   function filterByProcessName(procName) {
@@ -2454,13 +2480,14 @@
     if ($('tl10TotDev')) $('tl10TotDev').textContent = String(tot.dev || 0);
     if ($('tl10TotSvc')) $('tl10TotSvc').textContent = String(tot.svc || 0);
     if ($('tl10TotPwr')) $('tl10TotPwr').textContent = String(tot.pwr || 0);
+    if ($('tl10TotErr')) $('tl10TotErr').textContent = String(tot.err || 0);
     var buckets = d.buckets || [];
     var maxTot = 1;
     buckets.forEach(function (b) { if (Number(b.total || 0) > maxTot) maxTot = Number(b.total || 0); });
     $('tl10Bars').innerHTML = buckets.map(function (b) {
       var total = Number(b.total || 0);
       var h = total > 0 ? Math.max(8, Math.round((total / maxTot) * 74)) : 3;
-      var sumParts = Number(b.proc || 0) + Number(b.net || 0) + Number(b.file || 0) + Number(b.dev || 0) + Number(b.svc || 0) + Number(b.alerts || 0);
+      var sumParts = Number(b.proc || 0) + Number(b.net || 0) + Number(b.file || 0) + Number(b.dev || 0) + Number(b.svc || 0) + Number(b.pwr || 0) + Number(b.err || 0) + Number(b.alerts || 0);
       var denom = Math.max(1, sumParts);
       var hProc = sumParts > 0 ? Math.round((Number(b.proc || 0) / denom) * h) : 0;
       var hNet = sumParts > 0 ? Math.round((Number(b.net || 0) / denom) * h) : 0;
@@ -2468,7 +2495,8 @@
       var hDev = sumParts > 0 ? Math.round((Number(b.dev || 0) / denom) * h) : 0;
       var hSvc = sumParts > 0 ? Math.round((Number(b.svc || 0) / denom) * h) : 0;
       var hPwr = sumParts > 0 ? Math.round((Number(b.pwr || 0) / denom) * h) : 0;
-      var hAlert = sumParts > 0 ? Math.max(Number(b.alerts || 0) > 0 ? 3 : 0, h - hProc - hNet - hFile - hDev - hSvc - hPwr) : 0;
+      var hErr = sumParts > 0 ? Math.round((Number(b.err || 0) / denom) * h) : 0;
+      var hAlert = sumParts > 0 ? Math.max(Number(b.alerts || 0) > 0 ? 3 : 0, h - hProc - hNet - hFile - hDev - hSvc - hPwr - hErr) : 0;
       var tip = String(b.label || '') + ': ' + total + ' total (' + (b.proc || 0) + ' process, ' + (b.net || 0) + ' network, ' + (b.file || 0) + ' file, ' + (b.dev || 0) + ' device, ' + (b.svc || 0) + ' service, ' + (b.alerts || 0) + ' alerts)';
       return '<div class="tl10-col" title="' + esc(tip) + '">' +
         '<div class="tl10-cnt">' + total + '</div>' +
@@ -2479,6 +2507,7 @@
           (hDev > 0 ? '<div class="tl10-seg dev" style="height:' + hDev + 'px"></div>' : '') +
           (hSvc > 0 ? '<div class="tl10-seg svc" style="height:' + hSvc + 'px"></div>' : '') +
           (hPwr > 0 ? '<div class="tl10-seg pwr" style="height:' + hPwr + 'px"></div>' : '') +
+          (hErr > 0 ? '<div class="tl10-seg err" style="height:' + hErr + 'px"></div>' : '') +
           (hAlert > 0 ? '<div class="tl10-seg alert" style="height:' + hAlert + 'px"></div>' : '') +
         '</div>' +
         '<div class="tl10-lbl">' + esc(b.label || '') + '</div></div>';
@@ -2509,7 +2538,7 @@
   });
 
 
-  // ---------- v7.3: Record Session debug bundle ----------
+  // ---------- v7.4: Record Session debug bundle ----------
   var recStart = null;       // ISO start time while recording
   var recLast = null;        // { start, end } of the last finished session
   var recTimer = null;
@@ -2635,7 +2664,7 @@
   }
 
 
-  // ---------- v7.3: Watched Folders & File Watcher ----------
+  // ---------- v7.4: Watched Folders & File Watcher ----------
   var wfPaused = false;
   function wfRender(d) {
     if (!d) return;
@@ -2692,7 +2721,7 @@
     setInterval(wfLoad, 10000);
   }
 
-  // ---------- v7.3: Daily Log Digest (Last 24 Hours) ----------
+  // ---------- v7.4: Daily Log Digest (Last 24 Hours) ----------
   function ddTop(list) {
     if (!list || !list.length) return '<li class="meta">none</li>';
     return list.map(function (x) { return '<li>' + esc(x.name) + ' <span class="meta">(' + esc(String(x.count)) + ')</span></li>'; }).join('');
@@ -2702,7 +2731,7 @@
     if (!d) { $('ddOverview').textContent = 'The Daily Log Digest is not available yet.'; return; }
     $('ddOverview').textContent = d.overview || '';
     var cats = d.categories || {};
-    var names = { PROC: 'Programs', NET: 'Network', FILE: 'Files', DEV: 'Devices', SVC: 'Services', PWR: 'Power / sign-in', EVT: 'Windows events', REG: 'Startup', SYS: 'Resource alerts' };
+    var names = { PROC: 'Programs', NET: 'Network', FILE: 'Files', DEV: 'Devices', SVC: 'Services', PWR: 'Power / sign-in', ERR: 'Errors and crashes', EVT: 'Windows events', REG: 'Startup', SYS: 'Resource alerts' };
     $('ddCats').innerHTML = Object.keys(cats).map(function (k) {
       return '<span class="ddcat"><b>' + esc(k) + '</b> ' + esc(names[k] || '') + ': ' + esc(String(cats[k])) + '</span>';
     }).join('');
@@ -2719,6 +2748,13 @@
         var tops = (epd.top || []).map(function (t) { return '<li>' + esc(t.summary) + '</li>'; }).join('');
         $('ddEpisodes').innerHTML = '<h3>Alert episodes</h3><div>' + esc(String(epd.count || 0)) + (Number(epd.count) === 1 ? ' episode: ' : ' episodes: ') + esc(String(epd.threshold_episodes || 0)) + ' threshold, ' + esc(String(epd.spike_episodes || 0)) + ' spike, ' + esc(String(epd.legacy_episodes || 0)) + ' legacy, ' + esc(String(epd.ongoing || 0)) + ' ongoing.' + (epd.longest ? ' Longest: ' + esc(epd.longest.duration_text) + ' - ' + esc(epd.longest.summary) : '') + '</div><ul class="ddlist">' + tops + '</ul>';
       } else { $('ddEpisodes').innerHTML = ''; }
+    }
+    if ($('ddErrors')) {
+      var er = d.errors || { count: 0, top: [], recent: [] };
+      var topE = (er.top || []).map(function (x) { return '<li>' + esc(x.name) + ' <span class="meta">(' + esc(String(x.count)) + ')</span></li>'; }).join('');
+      var recE = (er.recent || []).map(function (x) { return '<li>' + esc(String(x)) + '</li>'; }).join('');
+      $('ddErrors').innerHTML = '<h3>Errors and crashes</h3><div>' + esc(String(er.count || 0)) + ' Windows error or crash event(s) in the last 24 hours.</div>' +
+        '<div class="ddgrid"><div><h3>Top offenders</h3><ol class="ddlist">' + (topE || '<li class="meta">none</li>') + '</ol></div><div><h3>Plain-English summaries</h3><ul class="ddlist">' + (recE || '<li class="meta">none</li>') + '</ul></div></div>';
     }
     $('ddStorage').textContent = st.max_mb !== undefined ? ('Storage: logs use ' + st.used_mb + ' MB of the ' + st.max_mb + ' MB cap (' + st.pct_used + '%, ' + st.file_count + ' files). Automatic safe rotation: ' + (st.rotation_status || st.status || '') + '.') : '';
     $('ddMeta').textContent = 'Generated ' + fmtLocalCst(d.generated_at) + (resp.cached ? ' (saved copy)' : ' (fresh)') + ' - ' + (d.total_events || 0) + ' events';
@@ -2738,7 +2774,7 @@
   }
 
 
-  // ---------- v7.3: Time Range picker + multi-select event types ----------
+  // ---------- v7.4: Time Range picker + multi-select event types ----------
   function updateRangeState(hist, data) {
     var el = $('trState');
     if (!el) return;
@@ -2818,7 +2854,7 @@
     tr.force = true;
   });
 
-  // ---------- v7.3: Saved Views (state\\saved-views.json via /api/saved-views) ----------
+  // ---------- v7.4: Saved Views (state\\saved-views.json via /api/saved-views) ----------
   var savedViews = [];
   function svMsg(t, bad) {
     var el = $('svMsg');
@@ -2954,7 +2990,7 @@
   svLoad();
 
 
-  // ---------- v7.3: Log storage line + Threshold Alerts settings ----------
+  // ---------- v7.4: Log storage line + Threshold Alerts settings ----------
   function renderLogStorageLine(s) {
     var el = $('logStorageLine');
     if (!el || !s) return;
@@ -3064,7 +3100,7 @@
   thLoad();
   setInterval(thLoad, 10000);
 
-  // ---------- v7.3: Alert Episodes Timeline ----------
+  // ---------- v7.4: Alert Episodes Timeline ----------
   var epLast = null;
   var epOpen = {};
   function epRangeQuery() {
@@ -3109,7 +3145,7 @@
     }
     var html = list.map(function (e, i) {
       var badge = e.ongoing ? '<span class="epbadge state on">ONGOING</span>' : '<span class="epbadge state">closed</span>';
-      var kind = '<span class="epbadge">' + esc(e.kind === 'legacy' ? 'SYS (legacy)' : String(e.kind).toUpperCase()) + '</span>';
+      var kind = '<span class="epbadge">' + esc(e.kind === 'legacy' ? 'SYS (legacy)' : (e.kind === 'error' ? 'ERROR' : String(e.kind).toUpperCase())) + '</span>';
       var n = (e.event_timestamps || []).length;
       var parts = [];
       if (e.ongoing) parts.push(epShortTime(e.start) + ' - ongoing');
@@ -3203,7 +3239,7 @@
 
 
 
-  // ---------- v7.3: Log Storage Settings ----------
+  // ---------- v7.4: Log Storage Settings ----------
   var stData = null;
   var retPending = null;   // { op, keep_days, max_mb, preview }
   var retLoaded = false;

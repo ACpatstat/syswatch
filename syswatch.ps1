@@ -199,15 +199,15 @@ $script:StopFlagFile = $null
 #  so functions and the main loop can all read and change them.
 # =====================================================================
 
-$script:Version = 'v7.3'
+$script:Version = 'v7.4'
 
 # Which streams are switched on (hotkeys 1-6).
 $script:Enabled = [ordered]@{
     'FILE' = $true; 'PROC' = $true; 'NET' = $true
     'SVC'  = $true; 'REG'  = $true; 'EVT' = $true
-    'SYS'  = $true; 'DEV'  = $true; 'PWR'  = $true
+    'SYS'  = $true; 'DEV'  = $true; 'PWR'  = $true; 'ERR' = $true
 }
-$script:Tags = @('FILE', 'PROC', 'NET', 'SVC', 'REG', 'EVT', 'SYS', 'DEV', 'PWR')
+$script:Tags = @('FILE', 'PROC', 'NET', 'SVC', 'REG', 'EVT', 'SYS', 'DEV', 'PWR', 'ERR')
 
 $script:Paused      = $false     # hotkey P
 $script:Quit        = $false     # hotkey Q
@@ -294,6 +294,7 @@ function Get-CategoryColor {
         'SVC'  { return 'Yellow' }
         'DEV'  { return 'Cyan' }
         'PWR'  { return 'Yellow' }
+        'ERR'  { return 'Red' }
         'REG'  { return 'Red' }
         'SYS'  {
             if ($Action -like '*-CRIT') { return 'Red' }
@@ -523,7 +524,7 @@ function Test-WatchRules {
 }
 
 
-# v7.3: Log Storage Settings (state\retention.json), shared with the dashboard.
+# v7.4: Log Storage Settings (state\retention.json), shared with the dashboard.
 # keep_days 0 = off. Defaults: keep-days off, 250 MB cap.
 function Get-RetentionSettingsLive {
     $s = @{ keep_days = 0; max_mb = 250 }
@@ -574,7 +575,7 @@ function Update-DiskGuardLive {
 }
 
 # =====================================================================
-#  v7.3: LIVE SPIKE ALERTS
+#  v7.4: LIVE SPIKE ALERTS
 # =====================================================================
 #  Lightweight in-memory sliding windows that flag unusual bursts:
 #    net_burst      one process opened many network connections (>= 60 in 60 s)
@@ -770,7 +771,7 @@ function Test-Spike {
 }
 
 # =====================================================================
-#  v7.3: LIVE RESOURCE THRESHOLD ALERTS  (state\thresholds.json)
+#  v7.4: LIVE RESOURCE THRESHOLD ALERTS  (state\thresholds.json)
 # =====================================================================
 #  About every 5 seconds SysWatch samples (all in memory):
 #    CPU %        GetSystemTimes delta (cheap, no WMI)
@@ -1043,7 +1044,7 @@ function Update-ThrEpisode {
     }
 }
 
-# v7.3: temporary test override (state\threshold-test.json), written by the dashboard API.
+# v7.4: temporary test override (state\threshold-test.json), written by the dashboard API.
 # It is never stored in thresholds.json, expires on its own (TTL 60 s max), and is deleted
 # by the logger once it expires. Used only to test alerts below the normal floors.
 $script:ThrTestFile = $null
@@ -1209,7 +1210,7 @@ function Write-Event {
         try { Test-WatchRules $Tag $Action $Detail $Time } catch { Add-RecentError 'WATCH' $_.Exception.Message }
     }
 
-    # v7.3: Live Spike Alerts - sliding windows in memory; a burst adds one [EVT] SPIKE alert.
+    # v7.4: Live Spike Alerts - sliding windows in memory; a burst adds one [EVT] SPIKE alert.
     if (-not $script:InSpike -and $Tag -ne 'EVT' -and $Tag -ne 'REG') {
         try { Test-Spike $Tag $Action $Detail $Time $Extra } catch { Add-RecentError 'SPIKE' $_.Exception.Message }
     }
@@ -1240,6 +1241,9 @@ function Write-Event {
         Write-DailyLog $Tag $Action $Detail $Time $Extra
     } catch {
         # A log problem must never stop the monitor.
+    }
+    if ($Tag -eq 'PROC' -and $Action -eq 'STARTED') {
+        try { Remember-ErrProcStart $Detail $Time } catch { }
     }
 
     # The log keeps every event, even hidden or paused ones.
@@ -2482,6 +2486,372 @@ function Compare-Startup {
 }
 
 # =====================================================================
+#  v7.4: LIVE WINDOWS ERRORS & CRASHES EXPLAINED  (category ERR)
+# =====================================================================
+#  Read-only polling of the Application and System logs every 8 seconds.
+#  Level 1 (Critical) and Level 2 (Error) are included. Level 3 (Warning)
+#  only from a short list of useful sources. Startup bookmarks the newest
+#  RecordId in each log, so old history is not replayed.
+
+$script:ErrIntervalSec = 8
+$script:ErrLastCheckAt = $null
+$script:ErrLastId = @{}
+$script:ErrReady = $false
+$script:ErrBroken = $false
+$script:ErrDedupeSec = 60
+$script:ErrDedupe = @{}
+$script:ErrProcStarts = @{}
+$script:ErrWarnSources = @(
+    'disk', 'Ntfs', 'Microsoft-Windows-Ntfs', 'nvlddmkm', 'Display',
+    'Microsoft-Windows-WHEA-Logger', 'WHEA-Logger', 'volmgr', 'storahci', 'stornvme'
+)
+
+function ConvertTo-ErrAscii {
+    param([string]$Text, [int]$Max = 240)
+    if (-not $Text) { return '' }
+    $t = ($Text -replace '\s+', ' ').Trim()
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($ch in $t.ToCharArray()) {
+        $c = [int]$ch
+        if ($c -ge 32 -and $c -le 126) { [void]$sb.Append($ch) } else { [void]$sb.Append('?') }
+    }
+    $t = $sb.ToString().Trim()
+    if ($Max -gt 0 -and $t.Length -gt $Max) { $t = $t.Substring(0, $Max) + '...' }
+    return $t
+}
+
+function Remember-ErrProcStart {
+    param([string]$Detail, [datetime]$Time)
+    if (-not $Detail) { return }
+    $m = [regex]::Match($Detail, '^(.+?) \(PID (\d+)\)')
+    if (-not $m.Success) { return }
+    $procId = [int]$m.Groups[2].Value
+    $script:ErrProcStarts[$procId] = @{ name = $m.Groups[1].Value.Trim(); time = $Time }
+    if ($script:ErrProcStarts.Count -gt 4000) {
+        $cut = (Get-Date).AddHours(-6)
+        foreach ($k in @($script:ErrProcStarts.Keys)) {
+            if ($script:ErrProcStarts[$k].time -lt $cut) { $script:ErrProcStarts.Remove($k) }
+        }
+    }
+}
+
+function Get-ErrProp {
+    param($Event, [int]$Index)
+    try {
+        if ($Event.Properties -and $Event.Properties.Count -gt $Index -and $null -ne $Event.Properties[$Index].Value) {
+            return [string]$Event.Properties[$Index].Value
+        }
+    } catch { }
+    return ''
+}
+
+function ConvertTo-ErrPid {
+    param([string]$Raw)
+    if (-not $Raw) { return 0 }
+    $s = $Raw.Trim()
+    try {
+        if ($s -match '^0x[0-9a-fA-F]+$') { return [Convert]::ToInt32($s.Substring(2), 16) }
+        $n = 0
+        if ([int]::TryParse($s, [ref]$n)) { return $n }
+    } catch { }
+    return 0
+}
+
+function Get-ErrStartFromFileTime {
+    param([string]$Raw)
+    if (-not $Raw) { return $null }
+    try {
+        $s = $Raw.Trim()
+        $ft = [int64]0
+        if ($s -match '^0x[0-9a-fA-F]+$') { $ft = [Convert]::ToInt64($s.Substring(2), 16) }
+        elseif (-not [int64]::TryParse($s, [ref]$ft)) { return $null }
+        if ($ft -le 0) { return $null }
+        return [datetime]::FromFileTime($ft)
+    } catch { return $null }
+}
+
+function Get-ErrExplanation {
+    param([string]$Provider, [int]$Id, [int]$Level)
+    $p = $Provider
+    $key = $p + '|' + $Id
+    $table = @{
+        'Application Error|1000' = @('An app crashed and Windows closed it.', 'Open the app again. If it keeps crashing, update or reinstall that app, and restart the PC if needed.')
+        'Application Hang|1002' = @('An app stopped responding (it froze) and Windows may have closed it.', 'Wait a moment, then close the app and open it again. If it freezes often, update the app.')
+        'Windows Error Reporting|1001' = @('Windows Error Reporting saved a crash or hang report.', 'If the same app is named again and again, update or reinstall that app.')
+        'Microsoft-Windows-Kernel-Power|41' = @('The PC restarted without a clean shutdown, often after a power loss, freeze, or crash.', 'Check the power cable and outlet. If this repeats, look at temperatures and recent driver changes.')
+        'EventLog|6008' = @('Windows noticed that the previous shutdown was unexpected.', 'Think about whether the PC lost power or froze. If it keeps happening, check power and hardware health.')
+        'disk|7' = @('A disk reported a bad block or a failed read/write.', 'Back up important files soon and check the drive health.')
+        'disk|11' = @('The disk driver detected a controller error.', 'Check disk cables if this is a SATA drive, and back up important files.')
+        'disk|51' = @('A disk operation failed and was retried or gave up.', 'Back up important files and check the drive health if this repeats.')
+        'disk|153' = @('A disk I/O operation was retried because it failed.', 'Occasional retries can happen; repeated ones mean the drive or cable needs attention. Back up important files.')
+        'Ntfs|55' = @('The file system on a drive is damaged and needs a repair.', 'Back up files, then run a disk check when convenient.')
+        'Ntfs|98' = @('Windows found a file system problem on a volume.', 'Back up files and check the drive.')
+        'Ntfs|137' = @('The file system logged a transaction or metadata problem.', 'Back up files and check the drive if this repeats.')
+        'Microsoft-Windows-Ntfs|55' = @('The file system on a drive is damaged and needs a repair.', 'Back up files, then run a disk check when convenient.')
+        'Microsoft-Windows-Ntfs|98' = @('Windows found a file system problem on a volume.', 'Back up files and check the drive.')
+        'Microsoft-Windows-Ntfs|137' = @('The file system logged a transaction or metadata problem.', 'Back up files and check the drive if this repeats.')
+        'Microsoft-Windows-WHEA-Logger|17' = @('Windows Hardware Error Architecture reported a corrected hardware error.', 'Usually the hardware recovered. If these pile up, check temperatures and drivers.')
+        'Microsoft-Windows-WHEA-Logger|18' = @('A hardware error was reported by WHEA.', 'Note what you were doing. If it repeats, check cooling, memory, and drivers.')
+        'Microsoft-Windows-WHEA-Logger|19' = @('A corrected hardware error was reported.', 'Usually recovered automatically. Repeated reports are worth checking.')
+        'Microsoft-Windows-WHEA-Logger|47' = @('A hardware error record was logged.', 'If the PC is unstable, check temperatures and recent hardware or driver changes.')
+        'WHEA-Logger|17' = @('Windows Hardware Error Architecture reported a corrected hardware error.', 'Usually the hardware recovered. If these pile up, check temperatures and drivers.')
+        'WHEA-Logger|18' = @('A hardware error was reported by WHEA.', 'Note what you were doing. If it repeats, check cooling, memory, and drivers.')
+        'WHEA-Logger|19' = @('A corrected hardware error was reported.', 'Usually recovered automatically. Repeated reports are worth checking.')
+        'WHEA-Logger|47' = @('A hardware error record was logged.', 'If the PC is unstable, check temperatures and recent hardware or driver changes.')
+        'nvlddmkm|13' = @('The NVIDIA graphics driver reported an error.', 'Update or reinstall the NVIDIA driver if the screen flickers, goes black, or games crash.')
+        'nvlddmkm|14' = @('The NVIDIA graphics driver reported a problem.', 'Update the NVIDIA driver if display problems continue.')
+        'nvlddmkm|153' = @('The NVIDIA graphics driver reset or reported a timeout.', 'If the screen went black or a game crashed, update the NVIDIA driver.')
+        'Display|4101' = @('The display driver stopped responding and was recovered.', 'Update the graphics driver if the screen flickers or goes black.')
+        'Service Control Manager|7031' = @('A Windows service crashed and Windows tried to recover it.', 'If the same service keeps crashing, restart the PC or check that service. It is often harmless once.')
+        'Service Control Manager|7034' = @('A Windows service stopped unexpectedly.', 'If the same service keeps stopping, restart the PC and see whether something you use stops working.')
+        '.NET Runtime|1026' = @('A .NET program crashed because of an unhandled error.', 'Restart the program. If it keeps crashing, update or reinstall it.')
+    }
+    if ($table.ContainsKey($key)) { return $table[$key] }
+    if ($Level -eq 1) {
+        return @('Windows recorded a critical problem from ' + $p + '.', 'Look at the raw details. If the PC is unstable, restart it and check recent changes.')
+    }
+    if ($Level -eq 3) {
+        return @('Windows recorded a warning from ' + $p + ' (event ' + $Id + ').', 'A single warning is often harmless. Repeated warnings from the same source are worth checking.')
+    }
+    return @('Windows recorded an error from ' + $p + ' (event ' + $Id + ').', 'If this repeats, note the source and event ID and check whether an app or device is failing.')
+}
+
+function Get-ErrLabel {
+    param([string]$Provider, [int]$Id)
+    $key = $Provider + '|' + $Id
+    $labels = @{
+        'Application Error|1000' = 'App crash'
+        'Application Hang|1002' = 'App hang'
+        'Windows Error Reporting|1001' = 'Crash report'
+        'Microsoft-Windows-Kernel-Power|41' = 'Unexpected restart'
+        'EventLog|6008' = 'Unexpected shutdown'
+        'Service Control Manager|7031' = 'Service crashed'
+        'Service Control Manager|7034' = 'Service crashed'
+        '.NET Runtime|1026' = 'App crash'
+        'Display|4101' = 'Display driver recovered'
+    }
+    if ($labels.ContainsKey($key)) { return $labels[$key] }
+    if ($Provider -match 'disk|Ntfs|volmgr|stor') { return 'Disk error' }
+    if ($Provider -match 'WHEA') { return 'Hardware error' }
+    if ($Provider -match 'nvlddmkm|Display') { return 'Graphics driver error' }
+    return 'Windows error'
+}
+
+function Initialize-ErrWatch {
+    foreach ($log in @('Application', 'System')) {
+        try {
+            $found = @(Get-WinEvent -LogName $log -MaxEvents 1 -ErrorAction Stop)
+            if ($found.Count -gt 0) { $script:ErrLastId[$log] = [long]$found[0].RecordId } else { $script:ErrLastId[$log] = [long]0 }
+            $script:ErrReady = $true
+        } catch {
+            if ($_.Exception.Message -match 'No events were found') {
+                $script:ErrLastId[$log] = [long]0
+                $script:ErrReady = $true
+            }
+        }
+    }
+    if (-not $script:ErrReady) {
+        $script:ErrBroken = $true
+        Add-RecentError 'ERR' 'Windows error watch unavailable (Get-WinEvent missing or no access).'
+    } else {
+        Write-DebugEntry -Component 'ERR' -Message 'Live Windows error watch started (Application + System, bookmark at newest record, poll every 8 s).'
+    }
+}
+
+function Get-ErrSubject {
+    param($Event)
+    $prov = [string]$Event.ProviderName
+    $id = [int]$Event.Id
+    $app = ''
+    $procId = 0
+    $start = $null
+    if ($prov -eq 'Application Error' -and $id -eq 1000) {
+        $app = Get-ErrProp $Event 0
+        $procId = ConvertTo-ErrPid (Get-ErrProp $Event 8)
+        $start = Get-ErrStartFromFileTime (Get-ErrProp $Event 9)
+    } elseif ($prov -eq 'Application Hang' -and $id -eq 1002) {
+        $app = Get-ErrProp $Event 0
+        $procId = ConvertTo-ErrPid (Get-ErrProp $Event 2)
+        $start = Get-ErrStartFromFileTime (Get-ErrProp $Event 3)
+    } elseif ($prov -eq 'Service Control Manager' -and ($id -eq 7031 -or $id -eq 7034)) {
+        $app = Get-ErrProp $Event 0
+    } elseif ($prov -eq '.NET Runtime' -and $id -eq 1026) {
+        $msg = ''
+        try { $msg = [string]$Event.Message } catch { }
+        $m = [regex]::Match($msg, 'Application:\s*(\S+)')
+        if ($m.Success) { $app = $m.Groups[1].Value }
+    } elseif ($prov -eq 'Windows Error Reporting' -and $id -eq 1001) {
+        $app = Get-ErrProp $Event 5
+        if (-not $app) { $app = Get-ErrProp $Event 0 }
+    }
+    return @{ app = (ConvertTo-ErrAscii $app 80); pid = $procId; start = $start }
+}
+
+function Format-ErrProcLink {
+    param([string]$App, [int]$ProcId, $StartHint, [datetime]$When, [string]$Verb)
+    if (-not $App -and $ProcId -le 0) { return '' }
+    $name = $App
+    if (-not $name) { $name = 'A program' }
+    $started = $null
+    $linked = $false
+    if ($ProcId -gt 0 -and $script:ErrProcStarts.ContainsKey($ProcId)) {
+        $started = $script:ErrProcStarts[$ProcId].time
+        $linked = $true
+        if (-not $App -and $script:ErrProcStarts[$ProcId].name) { $name = $script:ErrProcStarts[$ProcId].name }
+    } elseif ($StartHint) {
+        $started = $StartHint
+    }
+    $pidTxt = ''
+    if ($ProcId -gt 0) { $pidTxt = ' (PID ' + $ProcId + ')' }
+    if ($started) {
+        $sec = [int][math]::Round(($When - $started).TotalSeconds)
+        if ($sec -lt 0) { $sec = 0 }
+        $unit = 'seconds'
+        if ($sec -eq 1) { $unit = 'second' }
+        $how = ''
+        if ($linked) { $how = '' }
+        return $name + ' ' + $Verb + ' ' + $sec + ' ' + $unit + ' after it started' + $pidTxt + '.'
+    }
+    return $name + ' ' + $Verb + $pidTxt + '.'
+}
+
+function Write-ErrEvent {
+    param($Event, [string]$LogName)
+    $prov = [string]$Event.ProviderName
+    $id = [int]$Event.Id
+    $level = [int]$Event.Level
+    $when = Get-Date
+    try { if ($Event.TimeCreated) { $when = $Event.TimeCreated } } catch { }
+    $sub = Get-ErrSubject $Event
+    $label = Get-ErrLabel $prov $id
+    $pair = Get-ErrExplanation $prov $id $level
+    $explain = [string]$pair[0]
+    $try = [string]$pair[1]
+    $raw = ''
+    try { $raw = [string]$Event.Message } catch { $raw = '' }
+    $raw = ConvertTo-ErrAscii $raw 240
+
+    $verb = 'failed'
+    if ($label -eq 'App crash' -or $label -eq 'Service crashed') { $verb = 'crashed' }
+    elseif ($label -eq 'App hang') { $verb = 'stopped responding' }
+    $link = ''
+    if ($sub.app -or $sub.pid -gt 0) {
+        if ($label -eq 'App crash' -or $label -eq 'App hang' -or $label -eq 'Crash report' -or $label -eq 'Service crashed') {
+            $link = Format-ErrProcLink $sub.app ([int]$sub.pid) $sub.start $when $verb
+        }
+    }
+
+    $action = 'ERROR'
+    if ($level -eq 1) { $action = 'CRITICAL' }
+    elseif ($level -eq 3) { $action = 'WARN' }
+    if ($label -eq 'App crash' -or $label -eq 'Service crashed') { $action = 'CRASH' }
+    elseif ($label -eq 'App hang') { $action = 'HANG' }
+
+    $subject = $sub.app
+    $group = 'err:' + $prov + ':' + $id
+    if ($subject -and ($label -eq 'App crash' -or $label -eq 'App hang' -or $label -eq 'Service crashed' -or $label -eq 'Crash report')) {
+        $group = 'app:' + $subject.ToLowerInvariant()
+    } elseif ($subject) {
+        $group = 'err:' + $prov + ':' + $id + ':' + $subject.ToLowerInvariant()
+    }
+    $dedupeKey = $prov + '|' + $id + '|' + $subject.ToLowerInvariant()
+
+    $now = Get-Date
+    if ($script:ErrDedupe.ContainsKey($dedupeKey)) {
+        $d = $script:ErrDedupe[$dedupeKey]
+        if (($now - $d.last).TotalSeconds -lt $script:ErrDedupeSec) {
+            $d.suppressed = [int]$d.suppressed + 1
+            $d.last = $now
+            return
+        }
+    }
+
+    $detail = $label + ': ' + $prov + ' ' + $id
+    if ($link) { $detail = $label + ': ' + $link }
+    elseif ($subject) { $detail += ' (' + $subject + ')' }
+    $detail += '  [' + $LogName + ']'
+
+    $plain = $explain
+    if ($link) { $plain = $link + ' ' + $explain }
+    $plain = $plain + ' What to try: ' + $try
+
+    $extra = @{}
+    $extra['event_id'] = [string]$id
+    $extra['err_source'] = ConvertTo-ErrAscii $prov 80
+    $extra['err_label'] = $label
+    $extra['what_to_try'] = $try
+    $extra['raw_message'] = $raw
+    $extra['err_group'] = $group
+    $extra['log_name'] = $LogName
+    $extra['plain_override'] = $plain
+    if ($sub.app) { $extra['process_name'] = $sub.app }
+    if ($sub.pid -gt 0) { $extra['pid'] = [int]$sub.pid }
+    if ($link) { $extra['proc_link'] = $link }
+
+    Write-Event 'ERR' $action $detail $when -Extra $extra
+    $script:ErrDedupe[$dedupeKey] = @{ last = $now; suppressed = 0; prov = $prov; id = $id; subject = $subject; label = $label; log = $LogName; group = $group }
+}
+
+function Flush-ErrDedupe {
+    $now = Get-Date
+    foreach ($k in @($script:ErrDedupe.Keys)) {
+        $d = $script:ErrDedupe[$k]
+        if ([int]$d.suppressed -le 0) { continue }
+        if (($now - $d.last).TotalSeconds -lt $script:ErrDedupeSec) { continue }
+        $n = [int]$d.suppressed
+        $who = $d.subject
+        $detail = 'Repeated error: ' + $d.label + ' ' + $d.prov + ' ' + $d.id
+        if ($who) { $detail += ' (' + $who + ')' }
+        $detail += ' happened ' + $n + ' more time(s) and was grouped.  [' + $d.log + ']'
+        $extra = @{}
+        $extra['event_id'] = [string]$d.id
+        $extra['err_source'] = [string]$d.prov
+        $extra['err_label'] = [string]$d.label
+        $extra['suppressed'] = $n
+        $extra['err_group'] = [string]$d.group
+        $extra['plain_override'] = 'The same error repeated ' + $n + ' more time(s) within about a minute, so SysWatch grouped the repeats instead of listing each one. What to try: If it keeps repeating, check the app or device named in the earlier error.'
+        if ($who) { $extra['process_name'] = $who }
+        Write-Event 'ERR' 'REPEAT' $detail $now -Extra $extra
+        $d.suppressed = 0
+    }
+}
+
+function Read-ErrWatch {
+    if ($script:ErrBroken -or -not $script:ErrReady) { return }
+    $now = Get-Date
+    if ($null -ne $script:ErrLastCheckAt -and ($now - $script:ErrLastCheckAt).TotalSeconds -lt $script:ErrIntervalSec) { return }
+    $script:ErrLastCheckAt = $now
+    foreach ($log in @('Application', 'System')) {
+        if (-not $script:ErrLastId.ContainsKey($log)) { continue }
+        $last = [long]$script:ErrLastId[$log]
+        $found = @()
+        try {
+            $found = @(Get-WinEvent -FilterHashtable @{ LogName = $log; Level = @(1, 2, 3); StartTime = $now.AddHours(-2) } -MaxEvents 250 -ErrorAction Stop)
+        } catch {
+            if ($_.Exception.Message -notmatch 'No events were found') {
+                if ($script:DebugMode) { Write-DebugEntry -Component 'ERR' -Message ('Could not read ' + $log + ' errors: ' + $_.Exception.Message) -IsError }
+            }
+            continue
+        }
+        $newOnes = @($found | Where-Object { [long]$_.RecordId -gt $last } | Sort-Object RecordId)
+        foreach ($e in $newOnes) {
+            if ([long]$e.RecordId -gt $script:ErrLastId[$log]) { $script:ErrLastId[$log] = [long]$e.RecordId }
+            $level = [int]$e.Level
+            if ($level -eq 3) {
+                $prov = [string]$e.ProviderName
+                $ok = $false
+                foreach ($w in $script:ErrWarnSources) { if ($prov -eq $w) { $ok = $true; break } }
+                if (-not $ok) { continue }
+            } elseif ($level -ne 1 -and $level -ne 2) {
+                continue
+            }
+            try { Write-ErrEvent $e $log } catch { Add-RecentError 'ERR' ('Could not record a Windows error: ' + $_.Exception.Message) }
+        }
+    }
+    try { Flush-ErrDedupe } catch { }
+}
+
+# =====================================================================
 #  6. WINDOWS EVENT LOGS (Application + System)
 # =====================================================================
 
@@ -2898,7 +3268,7 @@ function Write-StatusFile {
             alert_count       = $script:Alerts.Count
             disk_guard        = (Get-DiskGuardInfo)
             metrics           = $script:Metrics
-            thresholds        = $script:ThrLatest   # v7.3: latest 5 s resource readings for threshold alerts
+            thresholds        = $script:ThrLatest   # v7.4: latest 5 s resource readings for threshold alerts
             ssd_optimization  = [ordered]@{
                 csv_live_write      = $false
                 live_log_format     = 'jsonl'
@@ -3200,6 +3570,10 @@ function Get-PlainEnglishExplanation {
             }
             return 'Windows recorded an event (' + $act + '): ' + $d
         }
+        'ERR' {
+            if ($d) { return $d }
+            return 'Windows recorded an error or crash.'
+        }
         'PWR' {
             # v6.8: the detail already starts with a plain-English sentence.
             $pd = ($d -replace '\s+\[[^\]]*\]$', '').Trim()
@@ -3256,6 +3630,11 @@ function Get-EventSeverity {
     if ($Tag -eq 'NET' -and $Action -eq 'LISTEN') { return 'notice' }
     if ($Tag -eq 'DEV' -and $Action -eq 'DISCONNECTED') { return 'notice' }
     if ($Tag -eq 'PWR' -and ($Action -eq 'SLEEP' -or $Action -eq 'SHUTDOWN')) { return 'notice' }
+    if ($Tag -eq 'ERR') {
+        if ($Action -eq 'CRITICAL') { return 'critical' }
+        if ($Action -eq 'WARN' -or $Action -eq 'REPEAT') { return 'warning' }
+        return 'error'
+    }
     return 'info'
 }
 
@@ -3540,6 +3919,7 @@ function Write-DailyLog {
         }
 
         $plain = Get-PlainEnglishExplanation $Tag $Action $Detail
+        if ($Extra -and $Extra.Contains('plain_override') -and $Extra['plain_override']) { $plain = [string]$Extra['plain_override'] }
         $sev   = Get-EventSeverity $Tag $Action $Detail
         $stamp = Format-IsoTime $Time
         $det   = ''
@@ -3558,13 +3938,14 @@ function Write-DailyLog {
             if ($Extra.Contains('parent_name') -and $Extra['parent_name']) { $rec['parent_name'] = [string]$Extra['parent_name'] }
             if ($Extra.Contains('command_line') -and $Extra['command_line']) { $rec['command_line'] = [string]$Extra['command_line'] }
             # v6.7: structured NET / DEV / SVC fields.
-            foreach ($nk in @('pid', 'local_port', 'remote_port')) {
+            foreach ($nk in @('pid', 'local_port', 'remote_port', 'suppressed')) {
                 if ($Extra.Contains($nk) -and $null -ne $Extra[$nk]) { $rec[$nk] = [int]$Extra[$nk] }
             }
             foreach ($sk in @('process_name', 'local_addr', 'remote_addr', 'local_endpoint', 'remote_endpoint', 'connection_state',
                               'device_name', 'device_class', 'device_kind', 'instance_id', 'device_status', 'previous_status',
                               'service_name', 'display_name', 'previous_state', 'new_state',
-                              'path', 'old_path', 'folder', 'power_source', 'power_action', 'event_id')) {
+                              'path', 'old_path', 'folder', 'power_source', 'power_action', 'event_id',
+                              'err_source', 'err_label', 'what_to_try', 'raw_message', 'err_group', 'log_name', 'proc_link')) {
                 if ($Extra.Contains($sk) -and $null -ne $Extra[$sk] -and [string]$Extra[$sk] -ne '') { $rec[$sk] = [string]$Extra[$sk] }
             }
         }
@@ -4050,7 +4431,7 @@ function Update-ResourceMetrics {
     }
     $m.sampled_at = (Format-IsoTime)
     $script:LastMetricSample = Get-Date
-    # v7.3: the v6.1 [SYS] CPU / memory / disk / GPU-usage warnings are merged into the
+    # v7.4: the v6.1 [SYS] CPU / memory / disk / GPU-usage warnings are merged into the
     # [EVT] THRESHOLD alerts, so only the GPU temperature warning is still written as [SYS].
     Test-GpuTemperatureRule
 }
@@ -4067,7 +4448,7 @@ function Write-ThresholdAlert {
     }
 }
 
-# v7.3: GPU temperature is not covered by the THRESHOLD alerts, so it stays a [SYS] GPU-CRIT warning.
+# v7.4: GPU temperature is not covered by the THRESHOLD alerts, so it stays a [SYS] GPU-CRIT warning.
 function Test-GpuTemperatureRule {
     $m = $script:Metrics
     if ($null -ne $m.gpu_temp_c -and [double]$m.gpu_temp_c -ge 88) {
@@ -4075,7 +4456,7 @@ function Test-GpuTemperatureRule {
     }
 }
 
-# v6.1 rules, kept only for reference. No longer called since v7.3 (merged into THRESHOLD).
+# v6.1 rules, kept only for reference. No longer called since v7.4 (merged into THRESHOLD).
 function Test-ThresholdRules {
     $m = $script:Metrics
     if ($null -ne $m.cpu_pct) {
@@ -4180,8 +4561,8 @@ try {
     # v3: set up the alert hook folder + status.json (running: true).
     Initialize-AlertHook
     Initialize-WatchRules   # v6.5: Live Watch Rules (state\watch-rules.json)
-    Update-SpikeConfig -Force   # v7.3: Live Spike Alerts (optional state\spike-config.json)
-    Update-ThresholdConfig -Force   # v7.3: Live Resource Threshold Alerts (state\thresholds.json)
+    Update-SpikeConfig -Force   # v7.4: Live Spike Alerts (optional state\spike-config.json)
+    Update-ThresholdConfig -Force   # v7.4: Live Resource Threshold Alerts (state\thresholds.json)
     try { Initialize-PowerWatch } catch { Add-RecentError 'PWR' ('Power watch setup failed: ' + $_.Exception.Message) }   # v6.8
     # v6: now that the state folder exists, save the Disk-Space Guard settings.
     Save-DiskGuardSettings
@@ -4240,6 +4621,7 @@ try {
     try { $prevDev = Get-DeviceSnapshot; $script:LastDevCheck = Get-Date } catch { Write-Notice ("Device snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'DEV' ("Device snapshot failed: " + $_.Exception.Message) }
     $prevReg = $null
     try { $prevReg = Get-StartupSnapshot } catch { Write-Notice ("Startup snapshot failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'REG' ("Startup snapshot failed: " + $_.Exception.Message) }
+    try { Initialize-ErrWatch } catch { Add-RecentError 'ERR' ('Error watch setup failed: ' + $_.Exception.Message) }
     try { Initialize-EventLogs } catch {
         $script:EvtBroken = $true
         Add-RecentError 'EVT' ('Event log monitoring unavailable: ' + $_.Exception.Message)
@@ -4336,6 +4718,7 @@ try {
             try {
                 Read-EventLogs
             } catch { Write-Notice ("Event log check failed: " + $_.Exception.Message) 'Red'; Add-RecentError 'EVT' ("Event log check failed: " + $_.Exception.Message) }
+            try { Read-ErrWatch } catch { Add-RecentError 'ERR' ('Windows error check failed: ' + $_.Exception.Message) }
             $script:PollBreakdown.evt = [math]::Round($partTimer.Elapsed.TotalMilliseconds, 1)
 
             # v6.1: resource readings about every 15 seconds (kept out of the fast poll path).
@@ -4380,9 +4763,9 @@ try {
 
         # v6.5: reload Live Watch Rules only when watch-rules.json changed (checked every ~2 s).
         Update-WatchRules
-        # v7.3: reload spike thresholds only when spike-config.json changed (checked every ~10 s).
+        # v7.4: reload spike thresholds only when spike-config.json changed (checked every ~10 s).
         Update-SpikeConfig
-        # v7.3: sample CPU / memory / disks / GPU about every 5 s and raise THRESHOLD / NORMAL alerts.
+        # v7.4: sample CPU / memory / disks / GPU about every 5 s and raise THRESHOLD / NORMAL alerts.
         Update-ThresholdAlerts
         # v6.8: rebuild the file watchers only when watched-folders.json changed (checked every ~2 s).
         Update-FileWatchers
